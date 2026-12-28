@@ -6,10 +6,12 @@ import argparse
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CORE_ROOT = REPO_ROOT / "third_party" / "sts2-ai-core"
+COMPAT_SCRIPT = CORE_ROOT / "scripts" / "check_cross_mod_compat.py"
 MOD_PROJECT = REPO_ROOT / "src" / "Sts2AiTeammate" / "Sts2AiTeammate.csproj"
 AUDIT_PROJECT = CORE_ROOT / "src" / "Sts2Rl.PeAudit" / "Sts2Rl.PeAudit.csproj"
 PUBLICIZER_PROJECT = CORE_ROOT / "tools" / "Publicizer" / "Publicizer.csproj"
@@ -196,6 +198,10 @@ def main() -> None:
         stale.unlink()
 
     (out_dir / "Install_Sts2AiTeammate.bat").write_text(INSTALL_BAT, encoding="ascii", newline="\r\n")
+
+    # Verify cross-mod contracts against sts2-ai-core (and sibling Sts2AiAutoPlay checkout if present).
+    if COMPAT_SCRIPT.is_file():
+        run([sys.executable, str(COMPAT_SCRIPT), "--core", str(CORE_ROOT), "--teammate", str(REPO_ROOT)])
 
     # Run Steam Workshop Rules 1-5 PE metadata self-audit on Sts2AiTeammate.dll.
     run(["dotnet", "run", "--project", str(AUDIT_PROJECT), "-c", "Release", "--", str(out_dir)])

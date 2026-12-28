@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using Sts2AiTeammate;
+using Sts2Rl.Inference;
+using Sts2Rl.Inference.SpireNet;
 
 namespace Sts2AiTeammate.Tests;
 
@@ -20,6 +22,7 @@ internal static class Program
         TestPacing();
         TestCustomBotNamesAndTreasureRelicBans();
         TestAllTenLocalesComplete();
+        TestSharedCoreContract();
         Console.WriteLine($"ALL {_passed} Sts2AiTeammate.Tests PASSED.");
         return 0;
     }
@@ -247,5 +250,14 @@ internal static class Program
         var jpn = new TeammateStrings(File.ReadAllText(Path.Combine(i18nDir, "jpn.json")), eng);
         Assert(jpn.LobbyTitle == "AI仲間ロビー", $"Unexpected jpn LobbyTitle: {jpn.LobbyTitle}");
         Assert(jpn.BotDefaultName(1) == "AI仲間 1", $"Unexpected jpn BotDefaultName: {jpn.BotDefaultName(1)}");
+    }
+
+    private static void TestSharedCoreContract()
+    {
+        Assert(CoreApiVersion.Supports(requiredMajor: 1, minMinor: 1), $"Core ABI must support v1.1+, got {CoreApiVersion.Display}");
+        Assert(SharedModContract.AutoPlayModId == "Sts2AiAutoPlay", "AutoPlayModId mismatch");
+        Assert(SharedModContract.TeammateModId == "Sts2AiTeammate", "TeammateModId mismatch");
+        string sharedKey = SharedSnmModelCache.MakeKey(SharedModContract.AutoPlayModId, fromUserData: false, "models/COOP.snm");
+        Assert(sharedKey == "Sts2AiAutoPlay:mod:models/COOP.snm", $"Unexpected shared model cache key: {sharedKey}");
     }
 }

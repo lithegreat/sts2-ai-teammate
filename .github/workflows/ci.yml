@@ -34,6 +34,21 @@ jobs:
       - name: Run sts2-ai-core Core Tests
         run: dotnet run --project third_party/sts2-ai-core/tests/Sts2Rl.Core.Tests/Sts2Rl.Core.Tests.csproj -c Release
 
+      - name: Checkout sibling Sts2AiAutoPlay (sts2-ai) for cross-mod compatibility check
+        uses: actions/checkout@v4
+        with:
+          repository: lithegreat/sts2-ai
+          path: _autoplay_compat
+          fetch-depth: 1
+
+      - name: Verify cross-mod compatibility with Sts2AiAutoPlay & sts2-ai-core
+        run: |
+          python3 third_party/sts2-ai-core/scripts/check_cross_mod_compat.py \
+            --core third_party/sts2-ai-core \
+            --autoplay _autoplay_compat \
+            --teammate . \
+            --no-auto-discover
+
       - name: Validate Mod JSON Manifest
         run: |
           python3 - <<'PY'

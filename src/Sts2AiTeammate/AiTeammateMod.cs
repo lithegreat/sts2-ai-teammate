@@ -24,8 +24,8 @@ namespace Sts2AiTeammate;
 [ModInitializer(nameof(Init))]
 public static class AiTeammateMod
 {
-    public const string ModId = "Sts2AiTeammate";
-    public const string PrerequisiteModId = "Sts2AiAutoPlay";
+    public const string ModId = SharedModContract.TeammateModId;
+    public const string PrerequisiteModId = SharedModContract.AutoPlayModId;
     private const string PrefsKey = "preferences.json";
 
     private static ModStorage? _storage;
@@ -35,9 +35,6 @@ public static class AiTeammateMod
     private static RemoteSeatDriver? _driver;
     private static TeammateHudOverlay? _hud;
 
-    private static readonly Dictionary<string, SpireNetModel> ModelCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, Task<SpireNetModel>> ModelLoads = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, long> FailedModelRetryAfterMs = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SaveLoadGuard SaveLoadTracker = new();
 
     private const long FailedModelRetryBackoffMs = 5000;
@@ -70,6 +67,13 @@ public static class AiTeammateMod
     {
         try
         {
+            if (!CoreApiVersion.Supports(requiredMajor: 1, minMinor: 1))
+            {
+                _loadError = $"Incompatible Sts2Rl.Inference core ABI v{CoreApiVersion.Display} (requires v1.1+); please update Sts2AiAutoPlay and Sts2AiTeammate together.";
+                GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
+                return;
+            }
+
             _storage = ModStorage.For(ModId);
             _sharedAssetStorage = TryGetSharedAssetStorage();
             Preferences = TeammatePreferences.FromJson(_storage.ReadText(PrefsKey));
@@ -89,7 +93,7 @@ public static class AiTeammateMod
             _hud.ManualEndTurnRequested += botId => _driver?.QueueManualEndTurn(botId);
             _hud.EnsureAttached();
             Callable.From(() => { _ = MainLoopAsync(); }).CallDeferred();
-            GD.Print("[Sts2AiTeammate] Initialized successfully (reusing Sts2AiAutoPlay assets & engine).");
+            GD.Print($"[Sts2AiTeammate] Initialized successfully (coreABI=v{CoreApiVersion.Display}, sharing Sts2AiAutoPlay assets & engine).");
         }
         catch (Exception ex)
         {
@@ -135,30 +139,45 @@ public static class AiTeammateMod
 
     private static void InstallSpireObsSubsystem(ModStorage storage, ModStorage? sharedStorage)
     {
-        string? vocabJson = ReadSharedModText(storage, sharedStorage, "data/spirenet/vocab.json");
+        string? vocabJson = ReadSharedModText(storage, sharedStorage, SharedModContract.VocabAssetPath);
         if (string.IsNullOrWhiteSpace(vocabJson))
         {
-            _loadError = $"Missing data/spirenet/vocab.json (requires {PrerequisiteModId})";
+            _loadError = $"Missing {SharedModContract.VocabAssetPath} (requires {PrerequisiteModId})";
             GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
             return;
         }
-        string? engLocJson = ReadSharedModText(storage, sharedStorage, "data/spirenet/fair-localization-eng.json");
+        string? engLocJson = ReadSharedModText(storage, sharedStorage, SharedModContract.EnglishLocalizationAssetPath);
 
-        SpireAdvisor.SpireObsBridge.EnsureObsHooksInstalled("sts2rl.spireobs.capture");
+        SpireAdvisor.SpireObsBridge.EnsureObsHooksInstalled(SharedModContract.SharedObsHarmonyId);
 
-        int catalogHash = -1799481386;
-        if (TryEnsureCoopModel(playerCount: 2, nowMs: 0, wait: true) && _activeModel != null)
+        int catalogHash = SharedModContract.DefaultCatalogHash;
+        int initialResetFlags = FrameSource.ResetFlags;
+        if (TryPeekCoopSnmHeader(playerCount: 2, out SnmHeaderInfo header))
         {
-            catalogHash = _activeModel.CatalogHash;
+            catalogHash = header.CatalogHash;
+            if (header.ResetFlags != 0)
+            {
+                initialResetFlags = header.ResetFlags;
+            }
         }
 
-        _frames = new FrameSource(vocabJson, catalogHash, engLocJson, FrameSource.ResetFlags);
-        if (_activeModel != null)
-        {
-            _frames.SetResetFlags(_activeModel.ResetFlags);
-        }
+        _frames = new FrameSource(vocabJson, catalogHash, engLocJson, initialResetFlags);
         _driver = new RemoteSeatDriver(_frames);
         GD.Print($"[Sts2AiTeammate] SpireNet pure-.NET engine ready (model={_activeModelName}, rf={_frames.EffectiveResetFlags}).");
+    }
+
+    private static bool TryPeekCoopSnmHeader(int playerCount, out SnmHeaderInfo header)
+    {
+        header = default;
+        if (!TryResolveModelSource(playerCount, out ModStorage? sourceStorage, out bool fromUserData, out string? relPath, out string displayName)
+            || sourceStorage == null
+            || string.IsNullOrEmpty(relPath))
+        {
+            return false;
+        }
+        _activeModelName = displayName;
+        byte[]? bytes = fromUserData ? sourceStorage.ReadBytes(relPath) : sourceStorage.ReadModFolderBytes(relPath);
+        return bytes != null && SharedSnmModelCache.TryPeekHeader(bytes, out header);
     }
 
     private static bool TryResolveModelSource(
@@ -218,57 +237,29 @@ public static class AiTeammateMod
             return false;
         }
 
-        string cacheKey = $"{sourceStorage.ModId}:{(fromUserData ? "user" : "mod")}:{relPath}";
+        string cacheKey = SharedSnmModelCache.MakeKey(sourceStorage.ModId, fromUserData, relPath);
         if (_activeModel != null && string.Equals(_activeModelKey, cacheKey, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        if (!wait && FailedModelRetryAfterMs.TryGetValue(cacheKey, out long retryAfter) && nowMs < retryAfter)
+        SnmLoadState state = SharedSnmModelCache.TryGetOrStartLoad(
+            cacheKey,
+            () => fromUserData ? sourceStorage.ReadBytes(relPath) : sourceStorage.ReadModFolderBytes(relPath),
+            out SpireNetModel? model,
+            out string loadError,
+            wait: wait,
+            nowMs: nowMs,
+            retryBackoffMs: FailedModelRetryBackoffMs);
+        if (state == SnmLoadState.Pending)
         {
             return false;
         }
-
-        if (!ModelCache.TryGetValue(cacheKey, out SpireNetModel? model))
+        if (state != SnmLoadState.Ready || model == null)
         {
-            if (!ModelLoads.TryGetValue(cacheKey, out Task<SpireNetModel>? task))
-            {
-                byte[]? bytes = fromUserData ? sourceStorage.ReadBytes(relPath) : sourceStorage.ReadModFolderBytes(relPath);
-                if (bytes == null || bytes.Length == 0)
-                {
-                    _loadError = $"Failed to read {relPath} from {sourceStorage.ModId}";
-                    FailedModelRetryAfterMs[cacheKey] = nowMs + FailedModelRetryBackoffMs;
-                    return false;
-                }
-                task = Task.Run(() => SpireNetModel.LoadFromBytes(bytes));
-                ModelLoads[cacheKey] = task;
-            }
-            if (!task.IsCompleted)
-            {
-                if (!wait)
-                {
-                    return false;
-                }
-                try
-                {
-                    task.Wait();
-                }
-                catch
-                {
-                    // Handled uniformly below via task.IsFaulted without aborting Init().
-                }
-            }
-            ModelLoads.Remove(cacheKey);
-            if (task.IsFaulted || task.IsCanceled)
-            {
-                _loadError = $"Model load error: {task.Exception?.GetBaseException().Message ?? "canceled"}";
-                FailedModelRetryAfterMs[cacheKey] = nowMs + FailedModelRetryBackoffMs;
-                GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
-                return false;
-            }
-            model = task.Result;
-            FailedModelRetryAfterMs.Remove(cacheKey);
-            ModelCache[cacheKey] = model;
+            _loadError = $"Model load error: {loadError}";
+            GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
+            return false;
         }
 
         _activeModel = model;

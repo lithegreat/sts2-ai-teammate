@@ -143,6 +143,26 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         _botsBox.AddThemeConstantOverride("separation", 5);
         _root.AddChild(_botsBox);
 
+        VBoxContainer builtRoot = _root;
+        builtRoot.TreeExiting += () =>
+        {
+            if (ReferenceEquals(_root, builtRoot))
+            {
+                _root = null;
+                _separator = null;
+                _sectionHeading = null;
+                _toolbarRow = null;
+                _alertPanel = null;
+                _alertLabel = null;
+                _botsBox = null;
+                _pauseBtn = null;
+                _voteBtn = null;
+                _speedBtn = null;
+                _coopBtn = null;
+                _lastRenderSignature = string.Empty;
+            }
+        };
+
         _lastRenderSignature = string.Empty;
         ApplyCompactLayout();
         ApplyTheme();
