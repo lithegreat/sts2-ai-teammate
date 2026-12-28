@@ -253,19 +253,9 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         }
         if (_coopBtn != null)
         {
-            _coopBtn.Text = prefs.CombatCoopMode switch
-            {
-                TeammateCombatCoopMode.FreeConcurrent => loc.BtnCoopFree,
-                TeammateCombatCoopMode.WaitHumanEndTurn => loc.BtnCoopWaitEnd,
-                TeammateCombatCoopMode.WaitHumanFirst => loc.BtnCoopYouFirst,
-                _ => loc.BtnCoopFree,
-            };
-            _coopBtn.TooltipText = prefs.CombatCoopMode switch
-            {
-                TeammateCombatCoopMode.FreeConcurrent => loc.TipCoopFree,
-                TeammateCombatCoopMode.WaitHumanEndTurn => loc.TipCoopWaitEnd,
-                _ => loc.TipCoopYouFirst,
-            };
+            bool together = prefs.CombatCoopMode == TeammateCombatCoopMode.PlayTogether;
+            _coopBtn.Text = together ? loc.BtnCoopTogether : loc.BtnCoopYouFirst;
+            _coopBtn.TooltipText = together ? loc.TipCoopTogether : loc.TipCoopYouFirst;
         }
 
         if (_alertPanel != null && _alertLabel != null)

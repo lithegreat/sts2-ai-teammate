@@ -24,11 +24,7 @@
   "tip_vote_follow": "Voting: Follow your map & shared event votes (click to switch to AI Vote)",
   "tip_vote_ai": "Voting: AI votes independently (click to switch to Follow)",
   "tip_speed": "AI teammate action delay (0.10s–2.50s): Left-click slower, Right-click faster",
-  "btn_coop_free": "Together",
-  "btn_coop_wait_end": "End Last",
   "btn_coop_you_first": "You 1st",
-  "tip_coop_free": "Combat pacing · Play Together: AI plays alongside you and ends its turn right away when done. Click to switch.",
-  "tip_coop_wait_end": "Combat pacing · AI Ends Last: AI plays cards alongside you, but waits until you click End Turn before ending its own turn. Click to switch.",
   "tip_coop_you_first": "Combat pacing · You Go First: AI holds all cards until you finish and click End Turn, then plays out its turn. Click to switch.",
   "tip_toggle_expand": "Expand or collapse this AI teammate's hand & potions",
   "tip_toggle_compact": "Compact mode shows collapsed bars only (exit Compact to expand hand & potions)",
@@ -79,5 +75,7 @@
   "status_ai_map_vote": "AI map vote",
   "status_card_picked": "Card picked",
   "status_selected_cards": "Selected cards",
-  "status_yield_to": "Yield: {0}"
+  "status_yield_to": "Yield: {0}",
+  "btn_coop_together": "Together",
+  "tip_coop_together": "Combat pacing · Play Together: AI plays alongside you (yielding when co-op synergies favor you) and holds End Turn until you end turn so mid-turn draw/energy buffs are never wasted. Click to switch to You 1st."
 }

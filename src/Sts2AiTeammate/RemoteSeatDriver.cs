@@ -438,7 +438,7 @@ public sealed class RemoteSeatDriver
             }
             int bestIdx = TeammateDecisionLogic.SelectBestBotAction(
                 pred.Logits, candidates, seat, isCombat: true, humanReadyToEndTurn: true,
-                TeammateCombatCoopMode.FreeConcurrent, bans);
+                TeammateCombatCoopMode.PlayTogether, bans);
             if (bestIdx < 0 || bestIdx >= _decision.Actions.Count)
             {
                 return null;
@@ -742,7 +742,7 @@ public sealed class RemoteSeatDriver
             SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
             // WaitHumanFirst mode: defer completely until human ends turn.
-            if (prefs.CombatCoopMode == TeammateCombatCoopMode.WaitHumanFirst && !humanReadyToEndTurn)
+            if (prefs.CombatCoopMode == TeammateCombatCoopMode.PlayerFirst && !humanReadyToEndTurn)
             {
                 _botStatus[bot.NetId] = loc.StatusWaitingYou;
                 continue;
@@ -1088,7 +1088,7 @@ public sealed class RemoteSeatDriver
 
         if (chosenIdx < 0)
         {
-            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
         }
 
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
@@ -1217,7 +1217,7 @@ public sealed class RemoteSeatDriver
             }
         }
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent, extraActionBans);
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether, extraActionBans);
         if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count && _decision.Actions[chosenIdx].Verb == Verb.ChooseOption)
         {
             int relicIdx = _decision.Actions[chosenIdx].Source.Index;
@@ -1251,7 +1251,7 @@ public sealed class RemoteSeatDriver
         }
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
             return false;
@@ -1308,7 +1308,7 @@ public sealed class RemoteSeatDriver
 
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
             _shopLeftThisRoom.Add(bot.NetId);
@@ -1413,7 +1413,7 @@ public sealed class RemoteSeatDriver
 
         if (chosenIdx < 0)
         {
-            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
         }
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
@@ -1518,7 +1518,7 @@ public sealed class RemoteSeatDriver
 
         int chosenIdx = resolution.Kind == VoteResolutionKind.UseMirroredIndex
             ? resolution.ActionIndex
-            : InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+            : InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
 
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
@@ -1574,7 +1574,7 @@ public sealed class RemoteSeatDriver
                 RoomDecisions.CardReward(cr, options, alts, _cardRewardCtx, _exposedAlts, _decision, seat);
                 SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-                int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+                int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
                 int wireIndex = options.Count; // default skip
                 if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count)
                 {
@@ -1706,7 +1706,7 @@ public sealed class RemoteSeatDriver
 
             SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-            int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+            int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
             if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
             {
                 if (picked.Count >= minPick)

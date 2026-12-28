@@ -13,20 +13,17 @@ public enum TeammateVotingMode
 
 public enum TeammateCombatCoopMode
 {
-    /// <summary>AI plays cards naturally alongside the human and ends its turn when done.</summary>
-    FreeConcurrent = 0,
-
-    /// <summary>AI plays cards naturally alongside the human, but waits for the human to press End Turn before ending its own turn.</summary>
-    WaitHumanEndTurn = 1,
+    /// <summary>AI plays cards naturally alongside the human (with CoopYield), and holds End Turn until the human ends turn.</summary>
+    PlayTogether = 1,
 
     /// <summary>AI waits until the human ends their turn, then plays out its full turn.</summary>
-    WaitHumanFirst = 2,
+    PlayerFirst = 2,
 }
 
 public sealed class TeammatePreferences
 {
     public TeammateVotingMode VotingMode { get; set; } = TeammateVotingMode.FollowHuman;
-    public TeammateCombatCoopMode CombatCoopMode { get; set; } = TeammateCombatCoopMode.FreeConcurrent;
+    public TeammateCombatCoopMode CombatCoopMode { get; set; } = TeammateCombatCoopMode.PlayTogether;
     public int SpeedPresetIndex { get; set; } = HudPreferences.DefaultDelayPresetIndex; // 0.45s matching Sts2AiAutoPlay
     public int OpacityPresetIndex { get; set; } = 0;
     public bool HudCollapsed { get; set; }
@@ -91,12 +88,9 @@ public sealed class TeammatePreferences
 
     public void CycleCombatCoopMode()
     {
-        CombatCoopMode = CombatCoopMode switch
-        {
-            TeammateCombatCoopMode.FreeConcurrent => TeammateCombatCoopMode.WaitHumanEndTurn,
-            TeammateCombatCoopMode.WaitHumanEndTurn => TeammateCombatCoopMode.WaitHumanFirst,
-            _ => TeammateCombatCoopMode.FreeConcurrent,
-        };
+        CombatCoopMode = CombatCoopMode == TeammateCombatCoopMode.PlayTogether
+            ? TeammateCombatCoopMode.PlayerFirst
+            : TeammateCombatCoopMode.PlayTogether;
     }
 
     public string ToJson()
@@ -126,7 +120,8 @@ public sealed class TeammatePreferences
             }
             if (!Enum.IsDefined(prefs.CombatCoopMode))
             {
-                prefs.CombatCoopMode = TeammateCombatCoopMode.FreeConcurrent;
+                // Migrate legacy FreeConcurrent (0) or any unknown value cleanly to PlayTogether.
+                prefs.CombatCoopMode = TeammateCombatCoopMode.PlayTogether;
             }
             return prefs;
         }

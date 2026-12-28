@@ -97,11 +97,9 @@ public sealed class TeammateStrings
     public string TipVoteFollow => Get("tip_vote_follow");
     public string TipVoteAi => Get("tip_vote_ai");
     public string TipSpeed => Get("tip_speed");
-    public string BtnCoopFree => Get("btn_coop_free");
-    public string BtnCoopWaitEnd => Get("btn_coop_wait_end");
+    public string BtnCoopTogether => Get("btn_coop_together");
     public string BtnCoopYouFirst => Get("btn_coop_you_first");
-    public string TipCoopFree => Get("tip_coop_free");
-    public string TipCoopWaitEnd => Get("tip_coop_wait_end");
+    public string TipCoopTogether => Get("tip_coop_together");
     public string TipCoopYouFirst => Get("tip_coop_you_first");
     public string TipToggleExpand => Get("tip_toggle_expand");
     public string TipToggleCompact => Get("tip_toggle_compact");

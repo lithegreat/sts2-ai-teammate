@@ -69,9 +69,13 @@ internal static class Program
         TeammatePreferences loaded = TeammatePreferences.FromJson(json);
         Assert(loaded.VotingMode == TeammateVotingMode.AiIndependent, "Voting mode round-trip");
         Assert(loaded.ActionDelayMs == 800, "Speed cycle round-trip");
-        Assert(loaded.CombatCoopMode == TeammateCombatCoopMode.WaitHumanEndTurn, "Combat coop mode round-trip");
+        Assert(loaded.CombatCoopMode == TeammateCombatCoopMode.PlayerFirst, "Combat coop mode round-trip");
         Assert(loaded.OpacityPresetIndex == 1, "Opacity preset round-trip");
         Assert(MathF.Abs(loaded.HudX - 42f) < 1e-3f && MathF.Abs(loaded.HudY - 88f) < 1e-3f, "HUD position round-trip");
+
+        // Legacy preferences JSON with CombatCoopMode=0 (removed FreeConcurrent) must migrate cleanly to PlayTogether.
+        TeammatePreferences migrated = TeammatePreferences.FromJson("{\"CombatCoopMode\":0}");
+        Assert(migrated.CombatCoopMode == TeammateCombatCoopMode.PlayTogether, "Legacy FreeConcurrent(0) must migrate to PlayTogether");
     }
 
     private static void TestSelectBestBotActionSeatFilteringAndBans()
@@ -88,13 +92,13 @@ internal static class Program
 
         int best = TeammateDecisionLogic.SelectBestBotAction(
             logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
-            TeammateCombatCoopMode.FreeConcurrent);
+            TeammateCombatCoopMode.PlayTogether);
         Assert(best == 1, $"Bot must pick its own top action (1), not human's (0); got {best}");
 
         // Ban action 1 -> bot picks action 2.
         int withBan = TeammateDecisionLogic.SelectBestBotAction(
             logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
-            TeammateCombatCoopMode.FreeConcurrent, bannedIndices: new[] { 1 });
+            TeammateCombatCoopMode.PlayTogether, bannedIndices: new[] { 1 });
         Assert(withBan == 2, $"Bot must respect ban on 1 and pick 2; got {withBan}");
     }
 
@@ -107,29 +111,29 @@ internal static class Program
             new(1, Seat: 1, IsEndTurn: true),
         };
 
-        // WaitHumanFirst: blocks ALL bot combat actions until human ends turn.
+        // PlayerFirst: blocks ALL bot combat actions until human ends turn.
         int waitFirst = TeammateDecisionLogic.SelectBestBotAction(
             logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
-            TeammateCombatCoopMode.WaitHumanFirst);
-        Assert(waitFirst == -1, "WaitHumanFirst must defer all actions while human is still playing");
+            TeammateCombatCoopMode.PlayerFirst);
+        Assert(waitFirst == -1, "PlayerFirst must defer all actions while human is still playing");
 
-        // WaitHumanEndTurn: suppresses EndTurn (1), plays remaining card (0) instead.
-        int waitEndWithCard = TeammateDecisionLogic.SelectBestBotAction(
+        // PlayTogether: suppresses EndTurn (1) while human hasn't ended turn, plays remaining card (0) instead.
+        int togetherWithCard = TeammateDecisionLogic.SelectBestBotAction(
             logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
-            TeammateCombatCoopMode.WaitHumanEndTurn);
-        Assert(waitEndWithCard == 0, $"WaitHumanEndTurn must skip EndTurn and play card 0; got {waitEndWithCard}");
+            TeammateCombatCoopMode.PlayTogether);
+        Assert(togetherWithCard == 0, $"PlayTogether must hold EndTurn and play card 0; got {togetherWithCard}");
 
-        // WaitHumanEndTurn with ONLY EndTurn left: returns -1 until human ends turn.
+        // PlayTogether with ONLY EndTurn left: returns -1 until human ends turn.
         var onlyEnd = new List<SeatActionCandidate> { new(0, Seat: 1, IsEndTurn: true) };
         int deferOnlyEnd = TeammateDecisionLogic.SelectBestBotAction(
             new[] { 5.0f }, onlyEnd, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
-            TeammateCombatCoopMode.WaitHumanEndTurn);
-        Assert(deferOnlyEnd == -1, "WaitHumanEndTurn must hold EndTurn until human is ready");
+            TeammateCombatCoopMode.PlayTogether);
+        Assert(deferOnlyEnd == -1, "PlayTogether must hold EndTurn until human is ready");
 
         int allowEndAfterHuman = TeammateDecisionLogic.SelectBestBotAction(
             new[] { 5.0f }, onlyEnd, botSeat: 1, isCombat: true, humanReadyToEndTurn: true,
-            TeammateCombatCoopMode.WaitHumanEndTurn);
-        Assert(allowEndAfterHuman == 0, "WaitHumanEndTurn must allow EndTurn once human ended turn");
+            TeammateCombatCoopMode.PlayTogether);
+        Assert(allowEndAfterHuman == 0, "PlayTogether must allow EndTurn once human ended turn");
     }
 
     private static void TestTeamVotingResolution()

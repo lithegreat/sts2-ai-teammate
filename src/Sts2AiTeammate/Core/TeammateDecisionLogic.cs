@@ -40,7 +40,7 @@ public static class TeammateDecisionLogic
             return -1;
         }
 
-        if (isCombat && coopMode == TeammateCombatCoopMode.WaitHumanFirst && !humanReadyToEndTurn)
+        if (isCombat && coopMode == TeammateCombatCoopMode.PlayerFirst && !humanReadyToEndTurn)
         {
             return -1;
         }
@@ -58,7 +58,7 @@ public static class TeammateDecisionLogic
             {
                 continue;
             }
-            if (isCombat && c.IsEndTurn && coopMode == TeammateCombatCoopMode.WaitHumanEndTurn && !humanReadyToEndTurn)
+            if (isCombat && c.IsEndTurn && !humanReadyToEndTurn)
             {
                 continue;
             }

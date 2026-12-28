@@ -24,11 +24,7 @@
   "tip_vote_follow": "投票策略：跟票（地图与共享事件跟随你的选择，点击切换为 AI 自主投票）",
   "tip_vote_ai": "投票策略：AI 自主（由模型独立投票，点击切换为跟随你的选择）",
   "tip_speed": "AI 队友自动操作间隔（0.10s–2.50s）：左键变慢，右键变快",
-  "btn_coop_free": "同时出",
-  "btn_coop_wait_end": "后结束",
   "btn_coop_you_first": "我先出",
-  "tip_coop_free": "战斗配合 · 同时出牌：AI 和你一起出牌，打完立刻结束自己的回合（不会等你）。点击切换。",
-  "tip_coop_wait_end": "战斗配合 · 后结束回合：AI 和你一起出牌，但会留着「结束回合」等你先点完，方便你随时配合。点击切换。",
   "tip_coop_you_first": "战斗配合 · 我先出牌：AI 先不出牌，等你打完并点「结束回合」后，AI 再开始出牌。点击切换。",
   "tip_toggle_expand": "展开或折叠该 AI 队友的手牌与药水",
   "tip_toggle_compact": "精简模式下仅显示折叠栏（退出精简模式可展开手牌与药水）",
@@ -79,5 +75,7 @@
   "status_ai_map_vote": "AI 已投路线",
   "status_card_picked": "选牌完成",
   "status_selected_cards": "选牌完成",
-  "status_yield_to": "让先: {0}"
+  "status_yield_to": "让先: {0}",
+  "btn_coop_together": "一起出",
+  "tip_coop_together": "战斗配合 · 一起出牌：AI 和你同时出牌（自动按合作模型让先），但会留着「结束回合」等你先点完再收尾，方便你中途补牌、加费或手操药水。点击切换为「我先出」。"
 }

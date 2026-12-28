@@ -24,11 +24,7 @@
   "tip_vote_follow": "Votación: sigue tus votos de mapa y eventos compartidos (clic para cambiar a Voto IA)",
   "tip_vote_ai": "Votación: la IA vota de forma independiente (clic para cambiar a Seguir)",
   "tip_speed": "Retardo de acciones de la IA (0.10s–2.50s): clic izq. más lento, clic der. más rápido",
-  "btn_coop_free": "Juntos",
-  "btn_coop_wait_end": "Fin últ.",
   "btn_coop_you_first": "Tú 1.º",
-  "tip_coop_free": "Combate · A la vez: la IA juega al mismo tiempo que tú y termina su turno en cuanto acaba. Clic para cambiar.",
-  "tip_coop_wait_end": "Combate · IA termina al final: la IA juega cartas a la vez que tú, pero espera a que pulses Fin de turno antes de terminar el suyo. Clic para cambiar.",
   "tip_coop_you_first": "Combate · Tú primero: la IA no juega ninguna carta hasta que termines y pulses Fin de turno; luego juega su turno. Clic para cambiar.",
   "tip_toggle_expand": "Desplegar o contraer mano y pociones de este compañero IA",
   "tip_toggle_compact": "El modo compacto solo muestra barras contraídas (sal del modo compacto para ver mano y pociones)",
@@ -79,5 +75,7 @@
   "status_ai_map_vote": "Voto ruta IA",
   "status_card_picked": "Carta elegida",
   "status_selected_cards": "Cartas elegidas",
-  "status_yield_to": "Cede: {0}"
+  "status_yield_to": "Cede: {0}",
+  "btn_coop_together": "Juntos",
+  "tip_coop_together": "Combate · Juntos: la IA juega a la vez que tú (cediendo paso en sinergias) y espera a que pulses Fin de turno para que tus cartas de robo o energía nunca se desperdicien. Clic para cambiar a 'Tú 1.º'."
 }

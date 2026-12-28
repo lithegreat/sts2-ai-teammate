@@ -24,11 +24,7 @@
   "tip_vote_follow": "Vote : suit vos votes de carte et d'événement partagé (clic pour passer en Vote IA)",
   "tip_vote_ai": "Vote : l'IA vote de façon autonome (clic pour passer en Suivre)",
   "tip_speed": "Délai entre actions IA (0.10s–2.50s) : clic gauche plus lent, clic droit plus rapide",
-  "btn_coop_free": "Ensemble",
-  "btn_coop_wait_end": "Fin ap.",
   "btn_coop_you_first": "Vous 1er",
-  "tip_coop_free": "Combat · Ensemble : l'IA joue en même temps que vous et termine son tour dès qu'elle a fini. Clic pour changer.",
-  "tip_coop_wait_end": "Combat · IA finit après : l'IA joue ses cartes avec vous, mais attend que vous cliquiez sur Fin du tour pour terminer le sien. Clic pour changer.",
   "tip_coop_you_first": "Combat · Vous d'abord : l'IA ne joue aucune carte avant que vous ayez cliqué sur Fin du tour, puis joue son tour. Clic pour changer.",
   "tip_toggle_expand": "Déplier ou replier la main et les potions de ce coéquipier IA",
   "tip_toggle_compact": "Le mode compact n'affiche que les barres repliées (quittez le mode compact pour voir main et potions)",
@@ -79,5 +75,7 @@
   "status_ai_map_vote": "Vote route IA",
   "status_card_picked": "Carte choisie",
   "status_selected_cards": "Cartes choisies",
-  "status_yield_to": "Cède : {0}"
+  "status_yield_to": "Cède : {0}",
+  "btn_coop_together": "Ensemble",
+  "tip_coop_together": "Combat · Ensemble : l'IA joue avec vous (en vous cédant le tour si besoin) et attend votre Fin du tour afin que vos cartes de pioche ou d'énergie soient toujours utilisées. Clic pour passer à « Vous 1er »."
 }

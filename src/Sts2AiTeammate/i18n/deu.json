@@ -24,11 +24,7 @@
   "tip_vote_follow": "Abstimmung: Folgt deinen Karten- & Ereignisstimmen (Klick wechselt zu KI-Wahl)",
   "tip_vote_ai": "Abstimmung: KI stimmt selbstständig ab (Klick wechselt zu Folgen)",
   "tip_speed": "KI-Aktionsverzögerung (0.10s–2.50s): Linksklick langsamer, Rechtsklick schneller",
-  "btn_coop_free": "Gleichz.",
-  "btn_coop_wait_end": "SpätEnde",
   "btn_coop_you_first": "Du 1.",
-  "tip_coop_free": "Kampf · Gleichzeitig: Die KI spielt parallel zu dir und beendet ihren Zug sofort danach. Klick zum Wechseln.",
-  "tip_coop_wait_end": "Kampf · KI beendet zuletzt: Die KI spielt Karten parallel zu dir, wartet aber mit 'Zug beenden' auf dich. Klick zum Wechseln.",
   "tip_coop_you_first": "Kampf · Du zuerst: Die KI hält alle Karten zurück, bis du 'Zug beenden' klickst, und spielt dann ihren Zug. Klick zum Wechseln.",
   "tip_toggle_expand": "Handkarten & Tränke dieses KI-Teamkollegen ein-/ausklappen",
   "tip_toggle_compact": "Kompaktmodus zeigt nur eingeklappte Zeilen (Kompaktmodus verlassen für Hand & Tränke)",
@@ -79,5 +75,7 @@
   "status_ai_map_vote": "KI-Routenwahl",
   "status_card_picked": "Karte gewählt",
   "status_selected_cards": "Karten gewählt",
-  "status_yield_to": "Vortritt: {0}"
+  "status_yield_to": "Vortritt: {0}",
+  "btn_coop_together": "Zusammen",
+  "tip_coop_together": "Kampf · Zusammen spielen: Die KI spielt parallel zu dir (lässt bei Synergien den Vortritt) und wartet mit 'Zug beenden' auf dich, damit Energie-/Ziehkarten nie verfallen. Klick wechselt zu 'Du 1.'."
 }
