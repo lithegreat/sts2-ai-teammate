@@ -348,30 +348,6 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         HudTheme.ApplyLabelEmphasis(nameLbl, _hostStyle, lang, bold: true, outlineSize: 2);
         rowBox.AddChild(nameLbl);
 
-        float hpRatio = b.MaxHp > 0 ? (float)b.Hp / b.MaxHp : 0f;
-        var hpLbl = new Label
-        {
-            Text = b.InCombat && b.Block > 0 ? $"{b.Hp}/{b.MaxHp} +{b.Block}" : $"{b.Hp}/{b.MaxHp}",
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        hpLbl.AddThemeFontSizeOverride("font_size", 11);
-        hpLbl.AddThemeColorOverride("font_color", HudTheme.GetWinRateColor(hpRatio, lang, _hostStyle));
-        HudTheme.ApplyLabelEmphasis(hpLbl, _hostStyle, lang, bold: true, outlineSize: 1);
-        rowBox.AddChild(hpLbl);
-
-        if (b.InCombat)
-        {
-            var energyLbl = new Label
-            {
-                Text = $"⚡{b.Energy}/{b.MaxEnergy}",
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            energyLbl.AddThemeFontSizeOverride("font_size", 11);
-            energyLbl.AddThemeColorOverride("font_color", HudTheme.GetGoldAccent(_hostStyle));
-            HudTheme.ApplyLabelEmphasis(energyLbl, _hostStyle, lang, bold: true, outlineSize: 1);
-            rowBox.AddChild(energyLbl);
-        }
-
         var statusLbl = new Label
         {
             Text = b.StatusText,
@@ -631,8 +607,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             BotStatusSnapshot b = bots[i];
             sb.Append(b.BotId).Append(':').Append(IsBotExpanded(b.BotId)).Append(':')
-              .Append(b.Name).Append(':').Append(b.Hp).Append('/').Append(b.MaxHp).Append('+')
-              .Append(b.Block).Append('E').Append(b.Energy).Append('/').Append(b.MaxEnergy).Append(':')
+              .Append(b.Name).Append(':').Append(b.Hp > 0 ? 'A' : 'D').Append(':')
               .Append(b.InCombat).Append(':').Append(b.EndedTurn).Append(':').Append(b.EndTurnRecommended).Append(':')
               .Append(b.StatusText).Append('#');
             for (int c = 0; c < b.HandCards.Count; c++)
