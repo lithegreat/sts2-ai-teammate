@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using Sts2AiTeammate;
+
+namespace Sts2AiTeammate.Tests;
+
+internal static class Program
+{
+    private static int _passed;
+
+    public static int Main()
+    {
+        TestBotIdIsolation();
+        TestPreferencesSerialization();
+        TestSelectBestBotActionSeatFilteringAndBans();
+        TestCombatCoopModes();
+        TestTeamVotingResolution();
+        TestPacing();
+        Console.WriteLine($"ALL {_passed} Sts2AiTeammate.Tests PASSED.");
+        return 0;
+    }
+
+    private static void Assert(bool cond, string msg)
+    {
+        if (!cond)
+        {
+            throw new InvalidOperationException("ASSERT FAILED: " + msg);
+        }
+        _passed++;
+    }
+
+    private static void TestBotIdIsolation()
+    {
+        Assert(!AiBotIds.IsBotId(0UL), "0 must not be bot ID");
+        Assert(!AiBotIds.IsBotId(1UL), "ENet host ID 1 must not be bot ID");
+        Assert(!AiBotIds.IsBotId(1001UL), "ENet client ID 1001 must not be bot ID");
+        Assert(!AiBotIds.IsBotId(76561198000000001UL), "SteamID64 must not be bot ID");
+
+        ulong bot1 = AiBotIds.ForSlot(1);
+        ulong bot3 = AiBotIds.ForSlot(3);
+        Assert(AiBotIds.IsBotId(bot1) && AiBotIds.SlotNumber(bot1) == 1, "Bot 1 slot round-trip");
+        Assert(AiBotIds.IsBotId(bot3) && AiBotIds.SlotNumber(bot3) == 3, "Bot 3 slot round-trip");
+        Assert(AiBotIds.FormatName(bot1, "铁甲战士", chinese: true) == "AI 队友 1 (铁甲战士)", "Chinese display name");
+        Assert(AiBotIds.FormatName(bot1, "Ironclad", chinese: false) == "AI Bot 1 (Ironclad)", "English display name");
+    }
+
+    private static void TestPreferencesSerialization()
+    {
+        var prefs = new TeammatePreferences();
+        Assert(prefs.VotingMode == TeammateVotingMode.FollowHuman, "Default voting mode must be FollowHuman");
+        Assert(prefs.ActionDelayMs == 400, "Default action delay must be 400ms");
+
+        prefs.CycleVotingMode();
+        prefs.CycleSpeed();
+        prefs.CycleCombatCoopMode();
+        prefs.CycleOpacity();
+        prefs.HudX = 42f;
+        prefs.HudY = 88f;
+
+        string json = prefs.ToJson();
+        TeammatePreferences loaded = TeammatePreferences.FromJson(json);
+        Assert(loaded.VotingMode == TeammateVotingMode.AiIndependent, "Voting mode round-trip");
+        Assert(loaded.ActionDelayMs == 800, "Speed cycle round-trip");
+        Assert(loaded.CombatCoopMode == TeammateCombatCoopMode.WaitHumanEndTurn, "Combat coop mode round-trip");
+        Assert(loaded.OpacityPresetIndex == 1, "Opacity preset round-trip");
+        Assert(MathF.Abs(loaded.HudX - 42f) < 1e-3f && MathF.Abs(loaded.HudY - 88f) < 1e-3f, "HUD position round-trip");
+    }
+
+    private static void TestSelectBestBotActionSeatFilteringAndBans()
+    {
+        // Joint multi-seat frame: seat 0 (human) has higher logit (9.0), seat 1 (bot) has actions 1, 2, 3.
+        float[] logits = { 9.0f, 5.0f, 3.5f, 1.0f };
+        var actions = new List<SeatActionCandidate>
+        {
+            new(0, Seat: 0, IsEndTurn: false),
+            new(1, Seat: 1, IsEndTurn: false),
+            new(2, Seat: 1, IsEndTurn: false),
+            new(3, Seat: 1, IsEndTurn: true),
+        };
+
+        int best = TeammateDecisionLogic.SelectBestBotAction(
+            logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
+            TeammateCombatCoopMode.FreeConcurrent);
+        Assert(best == 1, $"Bot must pick its own top action (1), not human's (0); got {best}");
+
+        // Ban action 1 -> bot picks action 2.
+        int withBan = TeammateDecisionLogic.SelectBestBotAction(
+            logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
+            TeammateCombatCoopMode.FreeConcurrent, bannedIndices: new[] { 1 });
+        Assert(withBan == 2, $"Bot must respect ban on 1 and pick 2; got {withBan}");
+    }
+
+    private static void TestCombatCoopModes()
+    {
+        float[] logits = { 1.0f, 5.0f };
+        var actions = new List<SeatActionCandidate>
+        {
+            new(0, Seat: 1, IsEndTurn: false),
+            new(1, Seat: 1, IsEndTurn: true),
+        };
+
+        // WaitHumanFirst: blocks ALL bot combat actions until human ends turn.
+        int waitFirst = TeammateDecisionLogic.SelectBestBotAction(
+            logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
+            TeammateCombatCoopMode.WaitHumanFirst);
+        Assert(waitFirst == -1, "WaitHumanFirst must defer all actions while human is still playing");
+
+        // WaitHumanEndTurn: suppresses EndTurn (1), plays remaining card (0) instead.
+        int waitEndWithCard = TeammateDecisionLogic.SelectBestBotAction(
+            logits, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
+            TeammateCombatCoopMode.WaitHumanEndTurn);
+        Assert(waitEndWithCard == 0, $"WaitHumanEndTurn must skip EndTurn and play card 0; got {waitEndWithCard}");
+
+        // WaitHumanEndTurn with ONLY EndTurn left: returns -1 until human ends turn.
+        var onlyEnd = new List<SeatActionCandidate> { new(0, Seat: 1, IsEndTurn: true) };
+        int deferOnlyEnd = TeammateDecisionLogic.SelectBestBotAction(
+            new[] { 5.0f }, onlyEnd, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
+            TeammateCombatCoopMode.WaitHumanEndTurn);
+        Assert(deferOnlyEnd == -1, "WaitHumanEndTurn must hold EndTurn until human is ready");
+
+        int allowEndAfterHuman = TeammateDecisionLogic.SelectBestBotAction(
+            new[] { 5.0f }, onlyEnd, botSeat: 1, isCombat: true, humanReadyToEndTurn: true,
+            TeammateCombatCoopMode.WaitHumanEndTurn);
+        Assert(allowEndAfterHuman == 0, "WaitHumanEndTurn must allow EndTurn once human ended turn");
+    }
+
+    private static void TestTeamVotingResolution()
+    {
+        VoteResolution wait = TeammateDecisionLogic.ResolveTeamVote(TeammateVotingMode.FollowHuman, humanHasVoted: false, mirroredLegalActionIndex: -1);
+        Assert(wait.Kind == VoteResolutionKind.WaitForHuman, "FollowHuman must wait before human votes");
+
+        VoteResolution mirror = TeammateDecisionLogic.ResolveTeamVote(TeammateVotingMode.FollowHuman, humanHasVoted: true, mirroredLegalActionIndex: 2);
+        Assert(mirror.Kind == VoteResolutionKind.UseMirroredIndex && mirror.ActionIndex == 2, "FollowHuman must mirror legal human vote");
+
+        VoteResolution fallback = TeammateDecisionLogic.ResolveTeamVote(TeammateVotingMode.FollowHuman, humanHasVoted: true, mirroredLegalActionIndex: -1);
+        Assert(fallback.Kind == VoteResolutionKind.UseAiChoice, "FollowHuman must fall back to AI when mirrored option is locked for bot");
+
+        VoteResolution auto = TeammateDecisionLogic.ResolveTeamVote(TeammateVotingMode.AiIndependent, humanHasVoted: false, mirroredLegalActionIndex: -1);
+        Assert(auto.Kind == VoteResolutionKind.UseAiChoice, "AiIndependent votes immediately via model");
+    }
+
+    private static void TestPacing()
+    {
+        Assert(TeammateDecisionLogic.IsPacingReady(nowMs: 100, lastActionMs: 0, delayMs: 400), "First action fires immediately");
+        Assert(!TeammateDecisionLogic.IsPacingReady(nowMs: 300, lastActionMs: 100, delayMs: 400), "Wait until delay elapses");
+        Assert(TeammateDecisionLogic.IsPacingReady(nowMs: 500, lastActionMs: 100, delayMs: 400), "Ready once delay elapses");
+    }
+}

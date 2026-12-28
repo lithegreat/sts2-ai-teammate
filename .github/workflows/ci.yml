@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-tests:
+    name: .NET 9 Tests & Manifest Validation
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Checkout (with sts2-ai-core submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Run Sts2AiTeammate.Tests
+        run: dotnet run --project tests/Sts2AiTeammate.Tests/Sts2AiTeammate.Tests.csproj -c Release
+
+      - name: Run sts2-ai-core Core Tests
+        run: dotnet run --project third_party/sts2-ai-core/tests/Sts2Rl.Core.Tests/Sts2Rl.Core.Tests.csproj -c Release
+
+      - name: Validate Mod JSON Manifest
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          manifest = json.loads(Path("src/Sts2AiTeammate/Sts2AiTeammate.json").read_text(encoding="utf-8"))
+          assert re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", manifest["version"])
+          for key in ("id", "name", "version", "has_dll", "extra_dlls"):
+              assert key in manifest, f"Missing {key}"
+          print("Validated Sts2AiTeammate.json v" + manifest["version"])
+          PY

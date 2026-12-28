@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Sts2AiTeammate</AssemblyName>
+    <RootNamespace>Sts2AiTeammate</RootNamespace>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <CoreDir>$(MSBuildThisFileDirectory)..\..\third_party\sts2-ai-core\</CoreDir>
+    <!-- Auto-detect game data directory from local runtime/, STS2_GAME_DIR, or sibling sts2-ai checkout. -->
+    <GameDataDir Condition="'$(GameDataDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\runtime\game\data_sts2_windows_x86_64\sts2.dll')">$(MSBuildThisFileDirectory)..\..\runtime\game\data_sts2_windows_x86_64\</GameDataDir>
+    <GameDataDir Condition="'$(GameDataDir)' == '' and '$(STS2_GAME_DIR)' != '' and Exists('$(STS2_GAME_DIR)\data_sts2_windows_x86_64\sts2.dll')">$(STS2_GAME_DIR)\data_sts2_windows_x86_64\</GameDataDir>
+    <GameDataDir Condition="'$(GameDataDir)' == ''">$(MSBuildThisFileDirectory)..\..\runtime\game\data_sts2_windows_x86_64\</GameDataDir>
+    <!-- Reference-only publicized sts2.dll (unmodified sts2.dll loads at runtime). -->
+    <SpirePublicizedDir Condition="'$(SpirePublicizedDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\runtime\publicized\sts2.dll')">$(MSBuildThisFileDirectory)..\..\runtime\publicized\</SpirePublicizedDir>
+    <SpirePublicizedDir Condition="'$(SpirePublicizedDir)' == ''">$(GameDataDir)</SpirePublicizedDir>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\dist\Sts2AiTeammate\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(CoreDir)src\Sts2Rl.Inference\Sts2Rl.Inference.csproj" />
+    <ProjectReference Include="$(CoreDir)src\Sts2Rl.SpireObs\Sts2Rl.SpireObs.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(CoreDir)third_party\spire-advisor\mod\Shim\IgnoresAccessChecksTo.cs" Link="Shim\IgnoresAccessChecksTo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Sts2AiTeammate.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(CoreDir)schemas\spirenet\vocab.json" Link="data\spirenet\vocab.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(CoreDir)schemas\spirenet\fair-localization-eng.json" Link="data\spirenet\fair-localization-eng.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="sts2">
+      <HintPath>$(SpirePublicizedDir)sts2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GodotSharp">
+      <HintPath>$(GameDataDir)GodotSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(GameDataDir)0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

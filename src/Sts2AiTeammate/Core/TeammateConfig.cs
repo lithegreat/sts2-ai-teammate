@@ -1,0 +1,111 @@
+using System;
+using System.Text.Json;
+using Sts2Rl.Inference;
+
+namespace Sts2AiTeammate;
+
+public enum TeammateVotingMode
+{
+    FollowHuman = 0,
+    AiIndependent = 1,
+}
+
+public enum TeammateCombatCoopMode
+{
+    /// <summary>AI plays cards naturally alongside the human and ends its turn when done.</summary>
+    FreeConcurrent = 0,
+
+    /// <summary>AI plays cards naturally alongside the human, but waits for the human to press End Turn before ending its own turn.</summary>
+    WaitHumanEndTurn = 1,
+
+    /// <summary>AI waits until the human ends their turn, then plays out its full turn.</summary>
+    WaitHumanFirst = 2,
+}
+
+public sealed class TeammatePreferences
+{
+    public static readonly int[] SpeedPresetsMs = { 120, 400, 800 };
+
+    public TeammateVotingMode VotingMode { get; set; } = TeammateVotingMode.FollowHuman;
+    public TeammateCombatCoopMode CombatCoopMode { get; set; } = TeammateCombatCoopMode.FreeConcurrent;
+    public int SpeedPresetIndex { get; set; } = 1; // 400ms natural pacing default
+    public int OpacityPresetIndex { get; set; } = 0;
+    public bool HudCollapsed { get; set; }
+    public float HudX { get; set; } = -1f;
+    public float HudY { get; set; } = -1f;
+    public bool Paused { get; set; }
+
+    public float IdleOpacity => HudPreferences.GetOpacityAlpha(OpacityPresetIndex);
+
+    public int ActionDelayMs
+    {
+        get
+        {
+            int idx = Math.Clamp(SpeedPresetIndex, 0, SpeedPresetsMs.Length - 1);
+            return SpeedPresetsMs[idx];
+        }
+    }
+
+    public void CycleSpeed()
+    {
+        SpeedPresetIndex = (SpeedPresetIndex + 1) % SpeedPresetsMs.Length;
+    }
+
+    public void CycleOpacity()
+    {
+        OpacityPresetIndex = HudPreferences.NormalizeOpacityLevel(OpacityPresetIndex + 1);
+    }
+
+    public void CycleVotingMode()
+    {
+        VotingMode = VotingMode == TeammateVotingMode.FollowHuman
+            ? TeammateVotingMode.AiIndependent
+            : TeammateVotingMode.FollowHuman;
+    }
+
+    public void CycleCombatCoopMode()
+    {
+        CombatCoopMode = CombatCoopMode switch
+        {
+            TeammateCombatCoopMode.FreeConcurrent => TeammateCombatCoopMode.WaitHumanEndTurn,
+            TeammateCombatCoopMode.WaitHumanEndTurn => TeammateCombatCoopMode.WaitHumanFirst,
+            _ => TeammateCombatCoopMode.FreeConcurrent,
+        };
+    }
+
+    public string ToJson()
+    {
+        return JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    public static TeammatePreferences FromJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new TeammatePreferences();
+        }
+        try
+        {
+            var prefs = JsonSerializer.Deserialize<TeammatePreferences>(json);
+            if (prefs == null)
+            {
+                return new TeammatePreferences();
+            }
+            prefs.SpeedPresetIndex = Math.Clamp(prefs.SpeedPresetIndex, 0, SpeedPresetsMs.Length - 1);
+            prefs.OpacityPresetIndex = HudPreferences.NormalizeOpacityLevel(prefs.OpacityPresetIndex);
+            if (!Enum.IsDefined(prefs.VotingMode))
+            {
+                prefs.VotingMode = TeammateVotingMode.FollowHuman;
+            }
+            if (!Enum.IsDefined(prefs.CombatCoopMode))
+            {
+                prefs.CombatCoopMode = TeammateCombatCoopMode.FreeConcurrent;
+            }
+            return prefs;
+        }
+        catch
+        {
+            return new TeammatePreferences();
+        }
+    }
+}

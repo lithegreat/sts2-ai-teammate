@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+
+namespace Sts2AiTeammate;
+
+public readonly record struct SeatActionCandidate(int ActionIndex, int Seat, bool IsEndTurn);
+
+public enum VoteResolutionKind
+{
+    WaitForHuman = 0,
+    UseMirroredIndex = 1,
+    UseAiChoice = 2,
+}
+
+public readonly record struct VoteResolution(VoteResolutionKind Kind, int ActionIndex);
+
+/// <summary>
+/// Pure, Godot-free decision selection, combat cooperation gating, and team-voting logic.
+/// Covered directly by Sts2AiTeammate.Tests without requiring game assemblies.
+/// </summary>
+public static class TeammateDecisionLogic
+{
+    /// <summary>
+    /// Selects the highest-logit action owned by <paramref name="botSeat"/>, respecting UXGuard/cycle bans
+    /// and combat cooperation deferral rules. Returns -1 when the bot should wait rather than act.
+    /// </summary>
+    public static int SelectBestBotAction(
+        ReadOnlySpan<float> logits,
+        IReadOnlyList<SeatActionCandidate> actions,
+        int botSeat,
+        bool isCombat,
+        bool humanReadyToEndTurn,
+        TeammateCombatCoopMode coopMode,
+        IReadOnlyCollection<int>? bannedIndices = null)
+    {
+        if (actions.Count == 0 || logits.Length == 0)
+        {
+            return -1;
+        }
+
+        if (isCombat && coopMode == TeammateCombatCoopMode.WaitHumanFirst && !humanReadyToEndTurn)
+        {
+            return -1;
+        }
+
+        int bestIdx = -1;
+        float bestLogit = float.NegativeInfinity;
+        int fallbackIdx = -1;
+        float fallbackLogit = float.NegativeInfinity;
+
+        int limit = Math.Min(actions.Count, logits.Length);
+        for (int i = 0; i < limit; i++)
+        {
+            SeatActionCandidate c = actions[i];
+            if (c.Seat != botSeat)
+            {
+                continue;
+            }
+            if (isCombat && c.IsEndTurn && coopMode == TeammateCombatCoopMode.WaitHumanEndTurn && !humanReadyToEndTurn)
+            {
+                continue;
+            }
+
+            float score = logits[i];
+            if (float.IsNaN(score) || float.IsNegativeInfinity(score))
+            {
+                continue;
+            }
+
+            if (score > fallbackLogit)
+            {
+                fallbackLogit = score;
+                fallbackIdx = c.ActionIndex;
+            }
+
+            if (Contains(bannedIndices, c.ActionIndex))
+            {
+                continue;
+            }
+
+            if (score > bestLogit)
+            {
+                bestLogit = score;
+                bestIdx = c.ActionIndex;
+            }
+        }
+
+        if (bestIdx >= 0)
+        {
+            return bestIdx;
+        }
+
+        return fallbackIdx;
+    }
+
+    /// <summary>
+    /// Resolves how an AI bot should vote on a shared Map or Event choice.
+    /// In FollowHuman mode: waits while the human has not voted; once the human votes, mirrors their
+    /// choice if it is legal for this bot, otherwise falls back cleanly to AI selection.
+    /// </summary>
+    public static VoteResolution ResolveTeamVote(
+        TeammateVotingMode votingMode,
+        bool humanHasVoted,
+        int mirroredLegalActionIndex)
+    {
+        if (votingMode == TeammateVotingMode.AiIndependent)
+        {
+            return new VoteResolution(VoteResolutionKind.UseAiChoice, -1);
+        }
+        if (!humanHasVoted)
+        {
+            return new VoteResolution(VoteResolutionKind.WaitForHuman, -1);
+        }
+        if (mirroredLegalActionIndex >= 0)
+        {
+            return new VoteResolution(VoteResolutionKind.UseMirroredIndex, mirroredLegalActionIndex);
+        }
+        return new VoteResolution(VoteResolutionKind.UseAiChoice, -1);
+    }
+
+    public static bool IsPacingReady(long nowMs, long lastActionMs, int delayMs)
+    {
+        if (lastActionMs <= 0 || delayMs <= 0)
+        {
+            return true;
+        }
+        return nowMs - lastActionMs >= delayMs;
+    }
+
+    private static bool Contains(IReadOnlyCollection<int>? set, int value)
+    {
+        if (set == null || set.Count == 0)
+        {
+            return false;
+        }
+        if (set is ISet<int> hashSet)
+        {
+            return hashSet.Contains(value);
+        }
+        foreach (int item in set)
+        {
+            if (item == value)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}

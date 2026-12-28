@@ -1,0 +1,1141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.RestSite;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.GameActions;
+using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Multiplayer;
+using MegaCrit.Sts2.Core.Multiplayer.Game;
+using MegaCrit.Sts2.Core.Multiplayer.Messages.Game;
+using MegaCrit.Sts2.Core.Multiplayer.Messages.Game.Sync;
+using MegaCrit.Sts2.Core.Rewards;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using SpireAdvisor.Advisor;
+using SpireAdvisor.Decisions;
+using SpireAdvisor.Game;
+using SpireHost.Driver;
+using SpireHost.Driver.Combat;
+using Sts2Rl.Inference;
+using Sts2Rl.Inference.SpireNet;
+using Sts2Rl.SpireObs;
+
+namespace Sts2AiTeammate;
+
+public sealed class BotStatusSnapshot
+{
+    public ulong BotId;
+    public int Seat;
+    public string Name = "";
+    public string CharacterId = "";
+    public int Hp;
+    public int MaxHp;
+    public string StatusText = "";
+}
+
+/// <summary>
+/// Drives all virtual AI teammate seats in a live multiplayer Host run using SpireNet (COOP.snm):
+///   1. Pending remote choices (CardReward, CardSelect, Mend target) via RemoteChoiceRouter.
+///   2. Combat actions (PlayCard, UsePotion, DiscardPotion, EndTurn) respecting CombatCoopMode &amp; pacing.
+///   3. Room decisions (Rewards, Treasure chest + relic vote, Rest + Mend, Shop, Event non-shared/shared).
+///   4. Map voting (FollowHuman default or AiIndependent).
+/// </summary>
+public sealed class RemoteSeatDriver
+{
+    private readonly FrameSource _frames;
+    private readonly Decision _decision = new();
+    private readonly CombatContext _combatCtx = new();
+    private readonly MapContext _mapCtx = new();
+    private readonly RewardContext _rewardCtx = new();
+    private readonly CardRewardContext _cardRewardCtx = new();
+    private readonly List<CardRewardAlternative> _exposedAlts = new(4);
+    private readonly ShopContext _shopCtx = new();
+    private readonly RestContext _restCtx = new();
+    private readonly TreasureContext _treasureCtx = new();
+    private readonly EventContext _eventCtx = new();
+    private readonly EpisodeCounters _counters = new();
+
+    private readonly Dictionary<ulong, long> _lastActionMs = new();
+    private readonly Dictionary<ulong, string> _botStatus = new();
+    private readonly HashSet<ulong> _shopLeftThisRoom = new();
+    private readonly HashSet<ulong> _chestOpenedThisRoom = new();
+    private readonly HashSet<CardReward> _skippedCardRewards = new();
+    private readonly SpireNetCycleGuard _cycleGuard = new();
+
+    private RunState? _run;
+    private RunContext? _runContext;
+    private AbstractRoom? _lastRoom;
+    private int _episodeId = 1;
+    private int _stepId;
+
+    public RemoteSeatDriver(FrameSource frames)
+    {
+        _frames = frames;
+    }
+
+    public void ResetForNewRun(RunState? run = null)
+    {
+        _run = run;
+        _runContext = run != null ? new RunContext(run, _counters) : null;
+        _lastRoom = run?.CurrentRoom;
+        _episodeId++;
+        _stepId = 0;
+        _lastActionMs.Clear();
+        _botStatus.Clear();
+        _shopLeftThisRoom.Clear();
+        _chestOpenedThisRoom.Clear();
+        _skippedCardRewards.Clear();
+        _cycleGuard.Reset();
+        RemoteChoiceRouter.ResetForRun();
+        SpireAdvisor.SpireObsBridge.RunContextProvider = () => _runContext;
+    }
+
+    public List<BotStatusSnapshot> BuildStatusSnapshots(RunState run)
+    {
+        var list = new List<BotStatusSnapshot>(3);
+        IReadOnlyList<Player> players = run.Players;
+        for (int s = 0; s < players.Count; s++)
+        {
+            Player p = players[s];
+            if (!AiBotIds.IsBotId(p.NetId))
+            {
+                continue;
+            }
+            _botStatus.TryGetValue(p.NetId, out string? status);
+            list.Add(new BotStatusSnapshot
+            {
+                BotId = p.NetId,
+                Seat = s,
+                Name = VirtualNetBridge.GetDisplayName(p.NetId),
+                CharacterId = p.Character?.Id.Entry ?? "",
+                Hp = p.Creature.CurrentHp,
+                MaxHp = p.Creature.MaxHp,
+                StatusText = status ?? (AiTeammateMod.IsChineseLocale ? "待命" : "Ready"),
+            });
+        }
+        return list;
+    }
+
+    public void Step(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, long nowMs)
+    {
+        if (!ReferenceEquals(_run, run))
+        {
+            ResetForNewRun(run);
+        }
+        if (!ReferenceEquals(_lastRoom, run.CurrentRoom))
+        {
+            _lastRoom = run.CurrentRoom;
+            _shopLeftThisRoom.Clear();
+            _chestOpenedThisRoom.Clear();
+            _skippedCardRewards.Clear();
+        }
+        if (_runContext == null)
+        {
+            _runContext = new RunContext(run, _counters);
+            SpireAdvisor.SpireObsBridge.RunContextProvider = () => _runContext;
+        }
+
+        VirtualNetBridge.EnsureQueueRelayHooked(rm);
+
+        if (prefs.Paused)
+        {
+            MarkAllBotsStatus(run, AiTeammateMod.IsChineseLocale ? "已暂停 (F6)" : "Paused (F6)");
+            return;
+        }
+
+        // Priority 1: Always resolve pending remote player choices first so the lockstep queue never stalls.
+        if (RemoteChoiceRouter.TryDequeue(out RemoteChoiceRouter.PendingRemoteChoice pending))
+        {
+            ResolvePendingRemoteChoice(rm, run, host, model, pending);
+            _lastActionMs[pending.Player.NetId] = nowMs;
+            return;
+        }
+
+        // Priority 2: Combat
+        CombatManager cm = CombatManager.Instance;
+        if (cm != null && cm.IsInProgress)
+        {
+            StepCombat(cm, rm, run, host, model, prefs, nowMs);
+            return;
+        }
+
+        // Priority 3: Non-combat rooms & map voting
+        StepNonCombat(rm, run, host, model, prefs, nowMs);
+    }
+
+    private void MarkAllBotsStatus(RunState run, string text)
+    {
+        for (int i = 0; i < run.Players.Count; i++)
+        {
+            if (AiBotIds.IsBotId(run.Players[i].NetId))
+            {
+                _botStatus[run.Players[i].NetId] = text;
+            }
+        }
+    }
+
+    private void StepCombat(CombatManager cm, RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, long nowMs)
+    {
+        bool zh = AiTeammateMod.IsChineseLocale;
+        Player? localPlayer = LocalContext.GetMe(run);
+        bool humanReadyToEndTurn = localPlayer == null
+            || localPlayer.Creature.IsDead
+            || cm.IsPlayerReadyToEndTurn(localPlayer);
+
+        IReadOnlyList<Player> players = run.Players;
+        for (int seat = 0; seat < players.Count; seat++)
+        {
+            Player bot = players[seat];
+            if (!AiBotIds.IsBotId(bot.NetId))
+            {
+                continue;
+            }
+            if (bot.Creature.IsDead)
+            {
+                _botStatus[bot.NetId] = zh ? "已倒下" : "Down";
+                continue;
+            }
+            if (cm.IsPlayerReadyToEndTurn(bot))
+            {
+                _botStatus[bot.NetId] = zh ? "已结束回合" : "Ended turn";
+                continue;
+            }
+
+            long lastMs = _lastActionMs.TryGetValue(bot.NetId, out long t) ? t : 0L;
+            if (!TeammateDecisionLogic.IsPacingReady(nowMs, lastMs, prefs.ActionDelayMs))
+            {
+                continue;
+            }
+
+            NotReady status = CombatDecision.EnumerateForSeat(cm, rm, run, seat, _combatCtx, _decision, includeOtherSeatsReadOnly: true);
+            if (status != NotReady.Ready || _decision.Actions.Count == 0)
+            {
+                continue;
+            }
+
+            SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+            int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: true, humanReadyToEndTurn, prefs.CombatCoopMode);
+            if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+            {
+                _botStatus[bot.NetId] = zh ? "等待玩家..." : "Waiting for you...";
+                continue;
+            }
+
+            LegalAction action = _decision.Actions[chosenIdx];
+            if (action.Seat != seat)
+            {
+                continue;
+            }
+
+            if (DispatchCombatAction(host, rm, bot, action))
+            {
+                _lastActionMs[bot.NetId] = nowMs;
+                _botStatus[bot.NetId] = FormatCombatStatus(action, zh);
+                // Dispatch at most one bot action per tick for smooth readability & lockstep cleanliness.
+                return;
+            }
+        }
+    }
+
+    private bool DispatchCombatAction(NetHostGameService host, RunManager rm, Player bot, LegalAction action)
+    {
+        try
+        {
+            switch (action.Verb)
+            {
+                case Verb.PlayCard:
+                {
+                    CardModel card = action.Source.Card;
+                    Creature? target = action.Target.Kind == RefKind.Creature ? action.Target.Creature : null;
+                    if (!card.CanPlayTargeting(target))
+                    {
+                        return false;
+                    }
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PlayCardAction(card, target));
+                    return true;
+                }
+                case Verb.UsePotion:
+                {
+                    PotionModel? potion = bot.GetPotionAtSlotIndex(action.Source.Index);
+                    if (potion == null)
+                    {
+                        return false;
+                    }
+                    Creature? target = action.Target.Kind == RefKind.Creature ? action.Target.Creature : null;
+                    if (target == null && potion.IsValidTarget(bot.Creature))
+                    {
+                        target = bot.Creature;
+                    }
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new UsePotionAction(potion, target, isCombatInProgress: true));
+                    return true;
+                }
+                case Verb.DiscardPotion:
+                {
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new DiscardPotionGameAction(bot, (uint)action.Source.Index, isCombatInProgress: true));
+                    return true;
+                }
+                case Verb.EndTurn:
+                {
+                    CombatState? cs = CombatManager.Instance.DebugOnlyGetState();
+                    int round = cs?.RoundNumber ?? 1;
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, round));
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] DispatchCombatAction({action.Verb}) failed for seat {action.Seat}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void StepNonCombat(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, long nowMs)
+    {
+        bool zh = AiTeammateMod.IsChineseLocale;
+        AbstractRoom? room = run.CurrentRoom;
+        IReadOnlyList<Player> players = run.Players;
+
+        for (int seat = 0; seat < players.Count; seat++)
+        {
+            Player bot = players[seat];
+            if (!AiBotIds.IsBotId(bot.NetId))
+            {
+                continue;
+            }
+
+            long lastMs = _lastActionMs.TryGetValue(bot.NetId, out long t) ? t : 0L;
+            int delay = Math.Min(prefs.ActionDelayMs, 250);
+            if (!TeammateDecisionLogic.IsPacingReady(nowMs, lastMs, delay))
+            {
+                continue;
+            }
+
+            // 1. Check open reward stack for this bot first.
+            if (TryStepBotRewards(rm, run, host, model, bot, seat, zh))
+            {
+                _lastActionMs[bot.NetId] = nowMs;
+                return;
+            }
+
+            // 2. Room-specific actions.
+            bool roomDone = room switch
+            {
+                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, zh, out bool actedT) ? (actedT ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, zh, out bool actedR) ? (actedR ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, zh, out bool actedS) ? (actedS ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, zh, out bool actedE) ? (actedE ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                _ => true,
+            };
+
+            if (!roomDone)
+            {
+                // Acted or waiting inside room; move to next bot or wait next tick.
+                if (_lastActionMs.TryGetValue(bot.NetId, out long updated) && updated == nowMs)
+                {
+                    return;
+                }
+                continue;
+            }
+
+            // 3. Map voting when room is finished and travel is allowed.
+            if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, zh))
+            {
+                _lastActionMs[bot.NetId] = nowMs;
+                return;
+            }
+        }
+    }
+
+    private bool ReturnActed(ulong botId, long nowMs)
+    {
+        _lastActionMs[botId] = nowMs;
+        return false;
+    }
+
+    private bool TryStepBotRewards(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool zh)
+    {
+        RewardsSetSynchronizer? rss = rm.RewardsSetSynchronizer;
+        if (rss == null || seat >= rss._rewardStates.Count)
+        {
+            return false;
+        }
+        var stack = rss._rewardStates[seat].rewardsStack;
+        if (stack.Count == 0)
+        {
+            return false;
+        }
+
+        RewardsSet topSet = stack[stack.Count - 1].set;
+        bool terminal = topSet.Room is CombatRoom;
+
+        _rewardCtx.Set = topSet;
+        _rewardCtx.Terminal = terminal;
+        RoomDecisions.Reward(run, topSet, _rewardCtx, _decision, seat);
+        if (_decision.Actions.Count == 0)
+        {
+            return false;
+        }
+
+        // Check if only Proceed remains (all rewards taken or skipped).
+        bool anyRewardLeft = false;
+        for (int i = 0; i < _decision.Actions.Count; i++)
+        {
+            LegalAction a = _decision.Actions[i];
+            if (a.Verb == Verb.ChooseOption && a.Source.Kind == RefKind.Reward)
+            {
+                if (a.Source.Reward is CardReward cr && _skippedCardRewards.Contains(cr))
+                {
+                    continue;
+                }
+                anyRewardLeft = true;
+                break;
+            }
+        }
+
+        if (!anyRewardLeft)
+        {
+            if (!terminal)
+            {
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new RewardSetSkippedMessage
+                {
+                    location = rm.RunLocationTargetedBuffer.CurrentLocation,
+                    setId = topSet.Id,
+                });
+                _botStatus[bot.NetId] = zh ? "已完成奖励" : "Rewards done";
+                return true;
+            }
+            // Terminal combat reward set stays open until room exit; bot is ready for map vote!
+            return false;
+        }
+
+        SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+        // Auto-claim Gold if no gold-modifying relic is still unclaimed.
+        int chosenIdx = -1;
+        for (int i = 0; i < _decision.Actions.Count; i++)
+        {
+            if (_decision.Actions[i].Verb == Verb.ChooseOption && _decision.Actions[i].Source.Reward is GoldReward)
+            {
+                chosenIdx = i;
+                break;
+            }
+        }
+
+        if (chosenIdx < 0)
+        {
+            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        }
+
+        if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+        {
+            return false;
+        }
+
+        LegalAction chosen = _decision.Actions[chosenIdx];
+        if (chosen.Verb == Verb.Proceed)
+        {
+            if (!terminal)
+            {
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new RewardSetSkippedMessage
+                {
+                    location = rm.RunLocationTargetedBuffer.CurrentLocation,
+                    setId = topSet.Id,
+                });
+                return true;
+            }
+            // Mark any remaining card rewards as skipped so bot proceeds to map voting.
+            for (int i = 0; i < topSet.Rewards.Count; i++)
+            {
+                if (topSet.Rewards[i] is CardReward cr && !cr.SuccessfullySelected)
+                {
+                    _skippedCardRewards.Add(cr);
+                }
+            }
+            _botStatus[bot.NetId] = zh ? "等待地图投票" : "Ready for map";
+            return false;
+        }
+
+        if (chosen.Verb == Verb.ChooseOption && chosen.Source.Kind == RefKind.Reward)
+        {
+            if (chosen.Source.Reward is CardReward cr)
+            {
+                RemoteChoiceRouter.NoteActiveCardReward(bot.NetId, cr);
+            }
+            VirtualNetBridge.SendFromBot(host, bot.NetId, new RewardSelectedMessage
+            {
+                location = rm.RunLocationTargetedBuffer.CurrentLocation,
+                setId = topSet.Id,
+                rewardIndex = chosen.Source.Index,
+            });
+            _botStatus[bot.NetId] = zh ? "领取奖励" : "Claiming reward";
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryStepBotTreasure(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TreasureRoom room, Player bot, int seat, bool zh, out bool acted)
+    {
+        acted = false;
+        if (!_chestOpenedThisRoom.Contains(bot.NetId))
+        {
+            _chestOpenedThisRoom.Add(bot.NetId);
+            VirtualNetBridge.SendFromBot(host, bot.NetId, new TreasureChestOpenedMessage
+            {
+                Location = rm.RunLocationTargetedBuffer.CurrentLocation,
+            });
+            _botStatus[bot.NetId] = zh ? "开启宝箱" : "Opening chest";
+            acted = true;
+            return true;
+        }
+
+        TreasureRoomRelicSynchronizer? sync = rm.TreasureRoomRelicSynchronizer;
+        if (sync == null || sync.CurrentRelics == null || sync.CurrentRelics.Count == 0)
+        {
+            return false; // done -> ready for map
+        }
+
+        var vote = sync.GetPlayerVote(bot);
+        if (vote != null && vote.voteReceived)
+        {
+            _botStatus[bot.NetId] = zh ? "已投宝箱遗物" : "Voted chest relic";
+            return true; // waiting for awards to finish
+        }
+
+        RoomDecisions.Treasure(room, TreasurePhase.Relic, sync.CurrentRelics, finished: false, _treasureCtx, _decision, seat);
+        SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count && _decision.Actions[chosenIdx].Verb == Verb.ChooseOption)
+        {
+            int relicIdx = _decision.Actions[chosenIdx].Source.Index;
+            int roundIdx = sync._currentRound;
+            VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PickRelicAction(bot, relicIdx, roundIdx));
+            _botStatus[bot.NetId] = zh ? "投票遗物" : "Voting relic";
+            acted = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool zh, out bool acted)
+    {
+        acted = false;
+        RestSiteSynchronizer? sync = rm.RestSiteSynchronizer;
+        if (sync == null)
+        {
+            return false;
+        }
+        IReadOnlyList<RestSiteOption> options = sync.GetOptionsForPlayer(bot);
+        if (options.Count == 0)
+        {
+            return false; // done -> map vote
+        }
+
+        if (!RoomDecisions.Rest(run, bot, _restCtx, _decision, seat))
+        {
+            return false;
+        }
+        SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+        {
+            return false;
+        }
+
+        LegalAction chosen = _decision.Actions[chosenIdx];
+        if (chosen.Verb == Verb.Proceed)
+        {
+            return false; // done -> map vote
+        }
+
+        if (chosen.Source.Kind == RefKind.RestOption)
+        {
+            if (chosen.Source.RestOption is MendRestSiteOption && chosen.Aux >= 0 && chosen.Aux < run.Players.Count)
+            {
+                RemoteChoiceRouter.NotePlannedMendTarget(bot.NetId, run.Players[chosen.Aux]);
+            }
+            VirtualNetBridge.SendFromBot(host, bot.NetId, new OptionIndexChosenMessage
+            {
+                type = OptionIndexType.RestSite,
+                optionIndex = (uint)chosen.Source.Index,
+                location = rm.RunLocationTargetedBuffer.CurrentLocation,
+            });
+            _botStatus[bot.NetId] = chosen.Source.RestOption is MendRestSiteOption
+                ? (zh ? "火堆治疗队友" : "Mending ally")
+                : (zh ? $"火堆: {chosen.Source.RestOption.OptionId}" : $"Rest: {chosen.Source.RestOption.OptionId}");
+            acted = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool zh, out bool acted)
+    {
+        acted = false;
+        if (_shopLeftThisRoom.Contains(bot.NetId))
+        {
+            return false; // already done -> map vote
+        }
+
+        MerchantSynchronizer? sync = rm.MerchantSynchronizer;
+        if (sync == null)
+        {
+            return false;
+        }
+
+        MerchantInventory inv = sync.GetInventoryFor(bot);
+        string? busy = RoomDecisions.Shop(bot, run, inv, _shopCtx, _decision, seat);
+        if (busy != null)
+        {
+            return true; // wait while purchase/LordsParasol completes
+        }
+
+        SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+        {
+            _shopLeftThisRoom.Add(bot.NetId);
+            return false;
+        }
+
+        LegalAction chosen = _decision.Actions[chosenIdx];
+        if (chosen.Verb == Verb.Proceed)
+        {
+            _shopLeftThisRoom.Add(bot.NetId);
+            _botStatus[bot.NetId] = zh ? "逛完商店" : "Left shop";
+            return false;
+        }
+
+        if (chosen.Verb == Verb.ChooseOption && chosen.Source.Kind == RefKind.ShopEntry && chosen.Source.ShopEntry.Id.HasValue)
+        {
+            VirtualNetBridge.SendFromBot(host, bot.NetId, new MerchantEntryPurchasedMessage
+            {
+                Location = rm.RunLocationTargetedBuffer.CurrentLocation,
+                id = chosen.Source.ShopEntry.Id.Value,
+            });
+            _botStatus[bot.NetId] = zh ? "商店购物" : "Buying in shop";
+            acted = true;
+            return true;
+        }
+
+        _shopLeftThisRoom.Add(bot.NetId);
+        return false;
+    }
+
+    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool zh, out bool acted)
+    {
+        acted = false;
+        EventSynchronizer? sync = rm.EventSynchronizer;
+        if (sync == null)
+        {
+            return false;
+        }
+        EventModel ev = sync.GetEventForPlayer(bot);
+        if (ev == null || ev.IsFinished)
+        {
+            return false; // done -> map vote
+        }
+
+        if (ev.IsShared && sync.GetPlayerVote(bot).HasValue)
+        {
+            _botStatus[bot.NetId] = zh ? "已投事件" : "Event voted";
+            return true; // waiting for other players' votes
+        }
+
+        if (!RoomDecisions.Event(ev, bot, _eventCtx, _decision, seat))
+        {
+            return false;
+        }
+
+        // Multiplayer UI blocks WillKillPlayer options; filter them out to stay compliant.
+        for (int i = _decision.Actions.Count - 1; i >= 0; i--)
+        {
+            if (_decision.Actions[i].Verb == Verb.ChooseOption
+                && _decision.Actions[i].Source.Kind == RefKind.EventOption
+                && (_decision.Actions[i].Source.EventOption.WillKillPlayer?.Invoke(bot) ?? false))
+            {
+                _decision.Actions.RemoveAt(i);
+            }
+        }
+        if (_decision.Actions.Count == 0)
+        {
+            return false;
+        }
+
+        SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+        int chosenIdx = -1;
+        if (ev.IsShared)
+        {
+            Player? localHuman = LocalContext.GetMe(run);
+            uint? humanVote = localHuman != null ? sync.GetPlayerVote(localHuman) : null;
+            int mirroredIdx = -1;
+            if (humanVote.HasValue)
+            {
+                for (int i = 0; i < _decision.Actions.Count; i++)
+                {
+                    if (_decision.Actions[i].Verb == Verb.ChooseOption && _decision.Actions[i].Source.Index == (int)humanVote.Value)
+                    {
+                        mirroredIdx = i;
+                        break;
+                    }
+                }
+            }
+
+            VoteResolution resolution = TeammateDecisionLogic.ResolveTeamVote(prefs.VotingMode, humanVote.HasValue, mirroredIdx);
+            if (resolution.Kind == VoteResolutionKind.WaitForHuman)
+            {
+                _botStatus[bot.NetId] = zh ? "等玩家选事件" : "Wait event vote";
+                return true;
+            }
+            if (resolution.Kind == VoteResolutionKind.UseMirroredIndex)
+            {
+                chosenIdx = resolution.ActionIndex;
+            }
+        }
+
+        if (chosenIdx < 0)
+        {
+            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        }
+        if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+        {
+            return false;
+        }
+
+        LegalAction chosen = _decision.Actions[chosenIdx];
+        if (chosen.Verb == Verb.Proceed)
+        {
+            return false;
+        }
+
+        if (chosen.Source.Kind == RefKind.EventOption)
+        {
+            if (ev.IsShared)
+            {
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new VotedForSharedEventOptionMessage
+                {
+                    optionIndex = (uint)chosen.Source.Index,
+                    pageIndex = sync._pageIndex,
+                    location = rm.RunLocationTargetedBuffer.CurrentLocation,
+                });
+                _botStatus[bot.NetId] = prefs.VotingMode == TeammateVotingMode.FollowHuman
+                    ? (zh ? "已跟票事件" : "Mirrored event")
+                    : (zh ? "AI 已投事件" : "AI event vote");
+            }
+            else
+            {
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new OptionIndexChosenMessage
+                {
+                    type = OptionIndexType.Event,
+                    optionIndex = (uint)chosen.Source.Index,
+                    location = rm.RunLocationTargetedBuffer.CurrentLocation,
+                });
+                _botStatus[bot.NetId] = zh ? "处理事件" : "Event choice";
+            }
+            acted = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryStepBotMapVote(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool zh)
+    {
+        MapSelectionSynchronizer? mapSync = rm.MapSelectionSynchronizer;
+        if (mapSync == null || !Hook.ShouldProceedToNextMapPoint(run))
+        {
+            return false;
+        }
+        if (mapSync.GetVote(bot).HasValue)
+        {
+            _botStatus[bot.NetId] = zh ? "已投路线" : "Map voted";
+            return false;
+        }
+
+        if (!RoomDecisions.Map(run, _mapCtx, _decision, seat) || _decision.Actions.Count == 0)
+        {
+            return false;
+        }
+
+        SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+        Player? localHuman = LocalContext.GetMe(run);
+        MapVote? humanVote = localHuman != null ? mapSync.GetVote(localHuman) : null;
+
+        int mirroredIdx = -1;
+        if (humanVote.HasValue)
+        {
+            for (int i = 0; i < _decision.Actions.Count; i++)
+            {
+                if (_decision.Actions[i].Verb == Verb.Travel && _decision.Actions[i].Source.MapPoint.coord.Equals(humanVote.Value.coord))
+                {
+                    mirroredIdx = i;
+                    break;
+                }
+            }
+        }
+
+        VoteResolution resolution = TeammateDecisionLogic.ResolveTeamVote(prefs.VotingMode, humanVote.HasValue, mirroredIdx);
+        if (resolution.Kind == VoteResolutionKind.WaitForHuman)
+        {
+            _botStatus[bot.NetId] = zh ? "等你选路线..." : "Waiting map vote";
+            return false;
+        }
+
+        int chosenIdx = resolution.Kind == VoteResolutionKind.UseMirroredIndex
+            ? resolution.ActionIndex
+            : InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+
+        if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+        {
+            return false;
+        }
+
+        MapCoord destCoord = _decision.Actions[chosenIdx].Source.MapPoint.coord;
+        MapLocation source = new MapLocation(run.CurrentMapCoord, run.CurrentActIndex);
+        MapVote vote = new MapVote
+        {
+            coord = destCoord,
+            mapGenerationCount = mapSync.MapGenerationCount,
+        };
+        VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new VoteForMapCoordAction(bot, source, vote));
+        _botStatus[bot.NetId] = resolution.Kind == VoteResolutionKind.UseMirroredIndex
+            ? (zh ? "已跟随路线" : "Followed map")
+            : (zh ? "AI 已投路线" : "AI map vote");
+        return true;
+    }
+
+    private void ResolvePendingRemoteChoice(
+        RunManager rm,
+        RunState run,
+        NetHostGameService host,
+        SpireNetModel model,
+        RemoteChoiceRouter.PendingRemoteChoice pending)
+    {
+        Player bot = pending.Player;
+        int seat = SeatOf(run, bot);
+        bool zh = AiTeammateMod.IsChineseLocale;
+
+        try
+        {
+            // 1. MendRestSiteOption teammate targeting
+            if (pending.PlannedMendTarget != null)
+            {
+                PlayerChoiceResult mendRes = PlayerChoiceResult.FromPlayerId(pending.PlannedMendTarget.NetId);
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new PlayerChoiceMessage
+                {
+                    choiceId = pending.ChoiceId,
+                    result = mendRes.ToNetData(),
+                });
+                _botStatus[bot.NetId] = zh ? "治疗队友" : "Mended ally";
+                return;
+            }
+
+            // 2. CardReward screen
+            if (pending.ActiveCardReward != null)
+            {
+                CardReward cr = pending.ActiveCardReward;
+                IReadOnlyList<CardCreationResult> options = cr._cards;
+                IReadOnlyList<CardRewardAlternative> alts = pending.CardRewardAlternatives ?? Array.Empty<CardRewardAlternative>();
+
+                RoomDecisions.CardReward(cr, options, alts, _cardRewardCtx, _exposedAlts, _decision, seat);
+                SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+                int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+                int wireIndex = options.Count; // default skip
+                if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count)
+                {
+                    LegalAction chosen = _decision.Actions[chosenIdx];
+                    if (chosen.Verb == Verb.PickOfferCard)
+                    {
+                        wireIndex = chosen.Source.Index;
+                    }
+                    else if (chosen.Verb == Verb.ChooseOption && chosen.Source.Kind == RefKind.CardRewardAlt)
+                    {
+                        int altPos = chosen.Source.Index;
+                        CardRewardAlternative alt = _exposedAlts[altPos];
+                        int realAltIdx = IndexOfAlt(alts, alt);
+                        wireIndex = options.Count + Math.Max(0, realAltIdx);
+                        if (string.Equals(alt.OptionId, "SKIP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            _skippedCardRewards.Add(cr);
+                        }
+                    }
+                }
+
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new PlayerChoiceMessage
+                {
+                    choiceId = pending.ChoiceId,
+                    result = PlayerChoiceResult.FromIndex(wireIndex).ToNetData(),
+                });
+                _botStatus[bot.NetId] = zh ? "选牌完成" : "Card picked";
+                return;
+            }
+
+            // 3. CardSelectCmd.From* prompt
+            if (pending.Prompt != null)
+            {
+                List<CardModel>? raw = RemoteChoiceRouter.RebuildCandidates(pending.Prompt);
+                List<CardModel> picked = SelectCardsForPrompt(pending.Prompt, raw, run, bot, seat, model);
+                PlayerChoiceResult encoded = raw != null
+                    ? RemoteChoiceRouter.EncodeSelection(pending.Prompt, raw, picked)
+                    : PlayerChoiceResult.FromIndex(-1);
+
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new PlayerChoiceMessage
+                {
+                    choiceId = pending.ChoiceId,
+                    result = encoded.ToNetData(),
+                });
+                _botStatus[bot.NetId] = zh ? "选牌完成" : "Selected cards";
+                return;
+            }
+
+            // 4. Safe fallback if an unrecognized modded prompt occurred
+            GD.Print($"[Sts2AiTeammate] Fallback answer for unrecognized remote choiceId={pending.ChoiceId} (bot {bot.NetId}).");
+            VirtualNetBridge.SendFromBot(host, bot.NetId, new PlayerChoiceMessage
+            {
+                choiceId = pending.ChoiceId,
+                result = PlayerChoiceResult.FromIndex(0).ToNetData(),
+            });
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] ResolvePendingRemoteChoice failed for bot {bot.NetId} (choice={pending.ChoiceId}): {ex.Message}");
+            try
+            {
+                VirtualNetBridge.SendFromBot(host, bot.NetId, new PlayerChoiceMessage
+                {
+                    choiceId = pending.ChoiceId,
+                    result = PlayerChoiceResult.FromIndex(-1).ToNetData(),
+                });
+            }
+            catch { }
+        }
+    }
+
+    private List<CardModel> SelectCardsForPrompt(
+        SelectionPrompt prompt,
+        List<CardModel>? raw,
+        RunState run,
+        Player bot,
+        int seat,
+        SpireNetModel model)
+    {
+        var picked = new List<CardModel>();
+        if (raw == null || raw.Count == 0)
+        {
+            return picked;
+        }
+
+        int minPick = Math.Max(0, prompt.HasPrefs ? prompt.Prefs.MinSelect : prompt.ExpectMin);
+        int maxPick = Math.Max(minPick, prompt.HasPrefs ? prompt.Prefs.MaxSelect : Math.Max(1, prompt.ExpectMax));
+        maxPick = Math.Min(maxPick, raw.Count);
+        minPick = Math.Min(minPick, maxPick);
+
+        var remaining = new List<CardModel>(raw);
+        for (int step = 0; step < maxPick && remaining.Count > 0; step++)
+        {
+            var selCtx = new CardSelectContext
+            {
+                Kind = prompt.Kind,
+                Player = bot,
+                Options = remaining,
+                OptionPicked = new int[remaining.Count],
+                PromptKey = prompt.HasPrefs ? (prompt.Prefs.Prompt?.LocEntryKey ?? "") : "",
+                PromptTable = prompt.HasPrefs ? (prompt.Prefs.Prompt?.LocTable ?? "") : "",
+                SourceModel = prompt.SourceModel,
+                Entry = prompt.Entry,
+                ContextKind = prompt.ContextKind,
+                InCombat = CombatManager.Instance?.IsInProgress == true,
+                MinSelect = minPick,
+                MaxSelect = maxPick,
+                RawMin = minPick,
+                RawMax = maxPick,
+                InstanceCount = remaining.Count,
+                Cancelable = prompt.HasPrefs && prompt.Prefs.Cancelable,
+                CanSkip = prompt.CanSkip,
+            };
+            selCtx.Picked.AddRange(picked);
+
+            _decision.Reset(DecisionKind.CardSelect, null, actingSeat: seat, context: selCtx);
+            for (int i = 0; i < remaining.Count; i++)
+            {
+                _decision.Add(Verb.SelectCard, seat, GameRef.OfCard(remaining[i], i));
+            }
+            if (picked.Count >= minPick)
+            {
+                _decision.Add(Verb.ConfirmSelection, seat);
+            }
+            if (picked.Count == 0 && (selCtx.Cancelable || selCtx.CanSkip) && minPick == 0)
+            {
+                _decision.Add(Verb.Cancel, seat);
+            }
+
+            SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
+
+            int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+            if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+            {
+                if (picked.Count >= minPick)
+                {
+                    break;
+                }
+                picked.Add(remaining[0]);
+                remaining.RemoveAt(0);
+                continue;
+            }
+
+            LegalAction a = _decision.Actions[chosenIdx];
+            if (a.Verb is Verb.ConfirmSelection or Verb.Cancel or Verb.Skip)
+            {
+                if (picked.Count >= minPick || a.Verb == Verb.Cancel)
+                {
+                    break;
+                }
+                picked.Add(remaining[0]);
+                remaining.RemoveAt(0);
+                continue;
+            }
+
+            if (a.Verb == Verb.SelectCard && a.Source.Object is CardModel chosenCard)
+            {
+                picked.Add(chosenCard);
+                remaining.Remove(chosenCard);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        // Enforce minPick invariant so the game never receives an under-filled selection.
+        while (picked.Count < minPick && remaining.Count > 0)
+        {
+            picked.Add(remaining[0]);
+            remaining.RemoveAt(0);
+        }
+
+        return picked;
+    }
+
+    private int InferBestActionForSeat(
+        SpireNetModel model,
+        Decision decision,
+        RunState run,
+        Player bot,
+        int botSeat,
+        bool isCombat,
+        bool humanReadyToEndTurn,
+        TeammateCombatCoopMode coopMode)
+    {
+        if (decision.Actions.Count == 0)
+        {
+            return -1;
+        }
+
+        _frames.SetResetFlags(model.ResetFlags);
+        byte[] frame = _frames.Encode(decision, _episodeId, ++_stepId, autoSteps: 0);
+
+        List<int> bans = BuildBotBans(decision, run, bot, botSeat);
+        SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
+
+        var candidates = new List<SeatActionCandidate>(decision.Actions.Count);
+        for (int i = 0; i < decision.Actions.Count; i++)
+        {
+            LegalAction a = decision.Actions[i];
+            candidates.Add(new SeatActionCandidate(i, a.Seat, a.Verb == Verb.EndTurn));
+        }
+
+        return TeammateDecisionLogic.SelectBestBotAction(
+            pred.Logits,
+            candidates,
+            botSeat,
+            isCombat,
+            humanReadyToEndTurn,
+            coopMode,
+            bans);
+    }
+
+    private List<int> BuildBotBans(Decision decision, RunState run, Player bot, int seat)
+    {
+        var bans = new List<int>(4);
+        int n = decision.Actions.Count;
+        if (n <= 1)
+        {
+            return bans;
+        }
+
+        if (decision.Kind == DecisionKind.Reward && _skippedCardRewards.Count > 0)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                LegalAction a = decision.Actions[i];
+                if (a.Seat == seat && a.Source.Kind == RefKind.Reward && a.Source.Reward is CardReward cr && _skippedCardRewards.Contains(cr))
+                {
+                    bans.Add(i);
+                }
+            }
+        }
+
+        SpireUxBanHelper.AppendCommonBans(decision, bot, seat, bans);
+        return bans;
+    }
+
+    private static string FormatCombatStatus(LegalAction action, bool zh)
+    {
+        return action.Verb switch
+        {
+            Verb.PlayCard => zh ? $"打出: {action.Source.Card.Title}" : $"Play: {action.Source.Card.Title}",
+            Verb.UsePotion => zh ? "使用药水" : "Used potion",
+            Verb.DiscardPotion => zh ? "丢弃药水" : "Discarded potion",
+            Verb.EndTurn => zh ? "结束回合" : "Ended turn",
+            _ => action.Verb.ToString(),
+        };
+    }
+
+    private static int SeatOf(RunState run, Player player)
+    {
+        for (int i = 0; i < run.Players.Count; i++)
+        {
+            if (ReferenceEquals(run.Players[i], player))
+            {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private static int IndexOfAlt(IReadOnlyList<CardRewardAlternative> list, CardRewardAlternative item)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (ReferenceEquals(list[i], item) || string.Equals(list[i].OptionId, item.OptionId, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+}

@@ -1,0 +1,594 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Multiplayer;
+using MegaCrit.Sts2.Core.Multiplayer.Game;
+using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
+using MegaCrit.Sts2.Core.Multiplayer.Messages.Lobby;
+using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Runs;
+using Sts2Rl.Inference;
+using Sts2Rl.SpireObs.Ui;
+
+namespace Sts2AiTeammate;
+
+/// <summary>
+/// Integrates AI teammate management into:
+///   1. NCharacterSelectScreen (Multiplayer Host StartRunLobby): adds an interactive in-lobby panel
+///      to add/remove 1-3 AI teammates, choose their characters, and configure voting/pacing defaults.
+///   2. NMultiplayerLoadGameScreen (Multiplayer Host LoadRunLobby): automatically reconnects and
+///      readies any AI teammates stored in the multiplayer save file so Save &amp; Load is seamless.
+/// </summary>
+public static class LobbyBotController
+{
+    private static bool _installed;
+    private static StartRunLobby? _activeStartLobby;
+    private static NetHostGameService? _lobbyHost;
+    private static int _maxPlayers = 4;
+    private static PanelContainer? _lobbyPanel;
+    private static VBoxContainer? _botListBox;
+    private static Button? _addButton;
+    private static Label? _headerStatusLabel;
+    private static Button? _voteToggleButton;
+    private static Button? _speedToggleButton;
+    private static readonly Dictionary<ulong, CharacterModel> BotCharacters = new();
+    private static readonly Random Rng = new();
+
+    public static void Install(Harmony harmony)
+    {
+        if (_installed)
+        {
+            return;
+        }
+        _installed = true;
+
+        var startHostMethod = AccessTools.Method(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.InitializeMultiplayerAsHost));
+        if (startHostMethod != null)
+        {
+            harmony.Patch(startHostMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnCharSelectMultiplayerHostPostfix)));
+        }
+
+        var charClosedMethod = AccessTools.Method(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.OnSubmenuClosed));
+        if (charClosedMethod != null)
+        {
+            harmony.Patch(charClosedMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnCharSelectClosedPostfix)));
+        }
+
+        var playerConnMethod = AccessTools.Method(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.PlayerConnected));
+        if (playerConnMethod != null)
+        {
+            harmony.Patch(playerConnMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnLobbyMembershipChangedPostfix)));
+        }
+
+        var playerDiscMethod = AccessTools.Method(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.RemotePlayerDisconnected));
+        if (playerDiscMethod != null)
+        {
+            harmony.Patch(playerDiscMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnLobbyMembershipChangedPostfix)));
+        }
+
+        var loadHostMethod = AccessTools.Method(typeof(NMultiplayerLoadGameScreen), nameof(NMultiplayerLoadGameScreen.InitializeAsHost));
+        if (loadHostMethod != null)
+        {
+            harmony.Patch(loadHostMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnLoadGameHostPostfix)));
+        }
+
+        GD.Print("[Sts2AiTeammate] LobbyBotController Harmony patches installed.");
+    }
+
+    private static void OnCharSelectMultiplayerHostPostfix(NCharacterSelectScreen __instance, INetGameService gameService, int maxPlayers)
+    {
+        if (gameService is not NetHostGameService host)
+        {
+            return;
+        }
+        _activeStartLobby = __instance._lobby;
+        _lobbyHost = host;
+        _maxPlayers = Math.Clamp(maxPlayers, 2, 4);
+        VirtualNetBridge.BindHost(host);
+        BotCharacters.Clear();
+        VirtualNetBridge.ClearBots();
+
+        Callable.From(() => AttachLobbyUi(__instance)).CallDeferred();
+    }
+
+    private static void OnCharSelectClosedPostfix(NCharacterSelectScreen __instance)
+    {
+        if (_lobbyPanel != null && GodotObject.IsInstanceValid(_lobbyPanel))
+        {
+            _lobbyPanel.QueueFree();
+        }
+        _lobbyPanel = null;
+        _botListBox = null;
+        _addButton = null;
+        _headerStatusLabel = null;
+        _voteToggleButton = null;
+        _speedToggleButton = null;
+
+        bool startingRun = _activeStartLobby?.IsAboutToBeginGame() == true;
+        _activeStartLobby = null;
+        if (!startingRun)
+        {
+            BotCharacters.Clear();
+            VirtualNetBridge.ClearBots();
+        }
+    }
+
+    private static void OnLobbyMembershipChangedPostfix()
+    {
+        RefreshLobbyUi();
+    }
+
+    private static void OnLoadGameHostPostfix(NMultiplayerLoadGameScreen __instance, INetGameService gameService, SerializableRun run)
+    {
+        if (gameService is not NetHostGameService host)
+        {
+            return;
+        }
+        VirtualNetBridge.BindHost(host);
+        VirtualNetBridge.ClearBots();
+        BotCharacters.Clear();
+
+        var savedBots = new List<SerializablePlayer>(3);
+        foreach (SerializablePlayer sp in run.Players)
+        {
+            if (AiBotIds.IsBotId(sp.NetId))
+            {
+                savedBots.Add(sp);
+            }
+        }
+        if (savedBots.Count == 0)
+        {
+            return;
+        }
+
+        Callable.From(() =>
+        {
+            bool zh = AiTeammateMod.IsChineseLocale;
+            foreach (SerializablePlayer sp in savedBots)
+            {
+                try
+                {
+                    string charName = ShortCharacterLabel(sp.CharacterId?.Entry, zh);
+                    string display = AiBotIds.FormatName(sp.NetId, charName, zh);
+                    VirtualNetBridge.ConnectBot(host, sp.NetId, display);
+                    VirtualNetBridge.SendFromBot(host, sp.NetId, new ClientLoadJoinRequestMessage());
+                    VirtualNetBridge.SendFromBot(host, sp.NetId, new LobbyPlayerSetReadyMessage { ready = true });
+                    GD.Print($"[Sts2AiTeammate] Auto-rejoined saved AI teammate {display} ({sp.NetId}).");
+                }
+                catch (Exception ex)
+                {
+                    GD.PrintErr($"[Sts2AiTeammate] Failed to rejoin saved AI bot {sp.NetId}: {ex.Message}");
+                }
+            }
+        }).CallDeferred();
+    }
+
+    private static void AttachLobbyUi(NCharacterSelectScreen screen)
+    {
+        if (!GodotObject.IsInstanceValid(screen))
+        {
+            return;
+        }
+        if (_lobbyPanel != null && GodotObject.IsInstanceValid(_lobbyPanel))
+        {
+            _lobbyPanel.QueueFree();
+        }
+
+        const HudStyle style = HudStyle.Spire;
+        string lang = AiTeammateMod.GameLanguage;
+        bool zh = AiTeammateMod.IsChineseLocale;
+        Color accent = HudTheme.GetModeAccent(AiModMode.AutoFullRun, style);
+
+        var panel = new PanelContainer
+        {
+            Name = "Sts2AiTeammateLobbyPanel",
+            ZIndex = 90,
+            CustomMinimumSize = new Vector2(342f, 0f),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            Theme = HudTheme.GetPanelTheme(style, lang),
+        };
+        panel.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        panel.OffsetLeft = -360f;
+        panel.OffsetRight = -18f;
+        panel.OffsetTop = 18f;
+        panel.OffsetBottom = 340f;
+        panel.AddThemeStyleboxOverride("panel", HudTheme.CreateMainPanelStyle(style, accent, isDragging: false, isCollapsed: false));
+
+        var outer = new VBoxContainer();
+        outer.AddThemeConstantOverride("separation", 0);
+        panel.AddChild(outer);
+
+        var header = new PanelContainer();
+        header.AddThemeStyleboxOverride("panel", HudTheme.CreateHeaderStyle(style, isDragging: false, isCollapsed: false));
+        outer.AddChild(header);
+
+        var title = new Label
+        {
+            Text = zh ? "AI 队友大厅" : "AI Teammates",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        title.AddThemeFontSizeOverride("font_size", 15);
+        title.AddThemeColorOverride("font_color", HudTheme.GetHeaderTitleColor(style));
+        HudTheme.ApplyLabelEmphasis(title, style, lang, bold: true, outlineSize: 3, bannerTone: true);
+        header.AddChild(title);
+
+        var bodyWell = new PanelContainer { ClipContents = true };
+        bodyWell.AddThemeStyleboxOverride("panel", HudTheme.CreateBodyWellStyle(style));
+        outer.AddChild(bodyWell);
+
+        Texture2D? panelTex = HudTheme.GetRewardPanelTexture();
+        if (panelTex != null)
+        {
+            var bg = new TextureRect
+            {
+                Texture = panelTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Modulate = new Color(0.22f, 0.20f, 0.18f, 0.94f),
+            };
+            bg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            bodyWell.AddChild(bg);
+        }
+
+        var margin = new MarginContainer();
+        (int ml, int mr, int mt, int mb) = HudTheme.GetBodyMargins(style);
+        margin.AddThemeConstantOverride("margin_left", ml);
+        margin.AddThemeConstantOverride("margin_right", mr);
+        margin.AddThemeConstantOverride("margin_top", mt);
+        margin.AddThemeConstantOverride("margin_bottom", mb);
+        bodyWell.AddChild(margin);
+
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 8);
+        margin.AddChild(root);
+
+        _headerStatusLabel = new Label { Text = "" };
+        _headerStatusLabel.AddThemeFontSizeOverride("font_size", 12);
+        _headerStatusLabel.AddThemeColorOverride("font_color", HudTheme.GetTextSecondary(style));
+        HudTheme.ApplyLabelEmphasis(_headerStatusLabel, style, lang, bold: false, outlineSize: 1);
+        root.AddChild(_headerStatusLabel);
+
+        _addButton = new Button
+        {
+            Text = zh ? "+ 添加 AI 队友" : "+ Add AI Teammate",
+            CustomMinimumSize = new Vector2(0, 32),
+        };
+        HudTheme.ApplyStepButtonStyle(_addButton, style);
+        _addButton.Pressed += OnAddBotPressed;
+        root.AddChild(_addButton);
+
+        _botListBox = new VBoxContainer();
+        _botListBox.AddThemeConstantOverride("separation", 5);
+        root.AddChild(_botListBox);
+
+        var controlsRow = new HBoxContainer();
+        controlsRow.AddThemeConstantOverride("separation", 6);
+        root.AddChild(controlsRow);
+
+        _voteToggleButton = new Button
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 28),
+        };
+        _voteToggleButton.Pressed += () =>
+        {
+            AiTeammateMod.Preferences.CycleVotingMode();
+            AiTeammateMod.SavePreferences();
+            RefreshLobbyUi();
+        };
+        controlsRow.AddChild(_voteToggleButton);
+
+        _speedToggleButton = new Button
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 28),
+        };
+        HudTheme.ApplyToolbarButtonStyle(_speedToggleButton, style);
+        _speedToggleButton.Pressed += () =>
+        {
+            AiTeammateMod.Preferences.CycleSpeed();
+            AiTeammateMod.SavePreferences();
+            RefreshLobbyUi();
+        };
+        controlsRow.AddChild(_speedToggleButton);
+
+        screen.AddChild(panel);
+        _lobbyPanel = panel;
+        RefreshLobbyUi();
+    }
+
+    private static void OnAddBotPressed()
+    {
+        StartRunLobby? lobby = _activeStartLobby;
+        NetHostGameService? host = _lobbyHost;
+        if (lobby == null || host == null)
+        {
+            return;
+        }
+        if (lobby.Players.Count >= _maxPlayers)
+        {
+            return;
+        }
+
+        ulong botId = AllocateFreeBotId(lobby);
+        if (botId == 0)
+        {
+            return;
+        }
+
+        List<CharacterModel> characters = GetSupportedCharacters();
+        if (characters.Count == 0)
+        {
+            return;
+        }
+
+        // Pick a character not yet used in the lobby if possible, else random.
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (StartRunLobbyPlayer p in lobby.Players)
+        {
+            if (p.character != null)
+            {
+                usedIds.Add(p.character.Id.Entry);
+            }
+        }
+        List<CharacterModel> unused = characters.Where(c => !usedIds.Contains(c.Id.Entry)).ToList();
+        CharacterModel chosen = unused.Count > 0
+            ? unused[Rng.Next(unused.Count)]
+            : characters[Rng.Next(characters.Count)];
+
+        bool zh = AiTeammateMod.IsChineseLocale;
+        string displayName = AiBotIds.FormatName(botId, ShortCharacterLabel(chosen.Id.Entry, zh), zh);
+
+        try
+        {
+            VirtualNetBridge.ConnectBot(host, botId, displayName);
+
+            var unlocks = SaveManager.Instance.GenerateUnlockStateFromProgress().ToSerializable();
+            int maxStdAsc = Math.Max(10, SaveManager.Instance.Progress.MaxMultiplayerAscension);
+            int maxBlitzAsc = Math.Max(10, SaveManager.Instance.Progress.MaxBlitzAscension);
+
+            VirtualNetBridge.SendFromBot(host, botId, new ClientLobbyJoinRequestMessage
+            {
+                unlockState = unlocks,
+                maxStandardAscension = maxStdAsc,
+                maxBlitzAscension = maxBlitzAsc,
+            });
+
+            VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerChangedCharacterMessage
+            {
+                character = chosen,
+                isRotatingDread = false,
+            });
+
+            VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerSetReadyMessage
+            {
+                ready = true,
+            });
+
+            BotCharacters[botId] = chosen;
+            GD.Print($"[Sts2AiTeammate] Added {displayName} ({chosen.Id.Entry}) to lobby.");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] Failed to add AI bot {botId}: {ex.Message}");
+        }
+
+        RefreshLobbyUi();
+    }
+
+    private static void CycleBotCharacter(ulong botId)
+    {
+        NetHostGameService? host = _lobbyHost;
+        if (host == null)
+        {
+            return;
+        }
+        List<CharacterModel> characters = GetSupportedCharacters();
+        if (characters.Count == 0)
+        {
+            return;
+        }
+        int curIdx = BotCharacters.TryGetValue(botId, out CharacterModel? cur)
+            ? characters.FindIndex(c => c.Id.Equals(cur.Id))
+            : -1;
+        CharacterModel next = characters[(curIdx + 1) % characters.Count];
+        BotCharacters[botId] = next;
+
+        bool zh = AiTeammateMod.IsChineseLocale;
+        string displayName = AiBotIds.FormatName(botId, ShortCharacterLabel(next.Id.Entry, zh), zh);
+        VirtualNetBridge.SetDisplayName(botId, displayName);
+
+        try
+        {
+            VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerChangedCharacterMessage
+            {
+                character = next,
+                isRotatingDread = false,
+            });
+            VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerSetReadyMessage
+            {
+                ready = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] Character switch failed for bot {botId}: {ex.Message}");
+        }
+        RefreshLobbyUi();
+    }
+
+    private static void RemoveBot(ulong botId)
+    {
+        NetHostGameService? host = _lobbyHost;
+        if (host == null)
+        {
+            return;
+        }
+        try
+        {
+            VirtualNetBridge.DisconnectBot(host, botId);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] Failed to remove AI bot {botId}: {ex.Message}");
+        }
+        BotCharacters.Remove(botId);
+        RefreshLobbyUi();
+    }
+
+    private static void RefreshLobbyUi()
+    {
+        if (_lobbyPanel == null || !GodotObject.IsInstanceValid(_lobbyPanel) || _botListBox == null)
+        {
+            return;
+        }
+        StartRunLobby? lobby = _activeStartLobby;
+        bool zh = AiTeammateMod.IsChineseLocale;
+
+        int total = lobby?.Players.Count ?? 1;
+        int bots = lobby?.Players.Count(p => AiBotIds.IsBotId(p.id)) ?? 0;
+
+        if (_headerStatusLabel != null)
+        {
+            string modelNote = AiTeammateMod.IsModelReady
+                ? (zh ? $"模型已就绪 ({AiTeammateMod.ActiveModelName})" : $"Model ready ({AiTeammateMod.ActiveModelName})")
+                : (zh ? "正在加载 COOP.snm..." : "Loading COOP.snm...");
+            _headerStatusLabel.Text = zh
+                ? $"队伍 {total}/{_maxPlayers}（AI 队友 {bots}） · {modelNote}"
+                : $"Party {total}/{_maxPlayers} (AI: {bots}) · {modelNote}";
+        }
+
+        if (_addButton != null)
+        {
+            _addButton.Disabled = lobby == null || total >= _maxPlayers;
+        }
+
+        if (_voteToggleButton != null)
+        {
+            bool follow = AiTeammateMod.Preferences.VotingMode == TeammateVotingMode.FollowHuman;
+            _voteToggleButton.Text = zh
+                ? (follow ? "投票: 跟票" : "投票: AI 自主")
+                : (follow ? "Vote: Follow" : "Vote: AI Auto");
+            HudTheme.ApplyToggleStyle(_voteToggleButton, follow, HudStyle.Spire);
+        }
+
+        if (_speedToggleButton != null)
+        {
+            int ms = AiTeammateMod.Preferences.ActionDelayMs;
+            _speedToggleButton.Text = zh ? $"出牌: {ms}ms" : $"Pace: {ms}ms";
+        }
+
+        foreach (Node child in _botListBox.GetChildren())
+        {
+            child.QueueFree();
+        }
+
+        if (lobby == null)
+        {
+            return;
+        }
+
+        string lang = AiTeammateMod.GameLanguage;
+        int rowIndex = 0;
+        foreach (StartRunLobbyPlayer p in lobby.Players)
+        {
+            if (!AiBotIds.IsBotId(p.id))
+            {
+                continue;
+            }
+            ulong botId = p.id;
+            string charEntry = p.character?.Id.Entry ?? "IRONCLAD";
+
+            var rowPanel = new PanelContainer();
+            HudTheme.ApplyActionRowStyle(rowPanel, isTop: rowIndex == 0, isHovered: false, HudStyle.Spire);
+            rowIndex++;
+
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 6);
+            rowPanel.AddChild(row);
+
+            var label = new Label
+            {
+                Text = AiBotIds.FormatName(botId, null, zh),
+                CustomMinimumSize = new Vector2(82, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            label.AddThemeFontSizeOverride("font_size", 12);
+            label.AddThemeColorOverride("font_color", HudTheme.GetActionNameColor(HudStyle.Spire, rowIndex == 1));
+            HudTheme.ApplyLabelEmphasis(label, HudStyle.Spire, lang, bold: true, outlineSize: 2);
+            row.AddChild(label);
+
+            var charBtn = new Button
+            {
+                Text = ShortCharacterLabel(charEntry, zh) + " ↻",
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(0, 26),
+            };
+            HudTheme.ApplyToolbarButtonStyle(charBtn, HudStyle.Spire);
+            charBtn.Pressed += () => CycleBotCharacter(botId);
+            row.AddChild(charBtn);
+
+            var rmBtn = new Button
+            {
+                Text = "×",
+                CustomMinimumSize = new Vector2(28, 26),
+            };
+            HudTheme.ApplyHeaderButtonStyle(rmBtn, HudStyle.Spire, fontSize: 12);
+            rmBtn.Pressed += () => RemoveBot(botId);
+            row.AddChild(rmBtn);
+
+            _botListBox.AddChild(rowPanel);
+        }
+    }
+
+    private static ulong AllocateFreeBotId(StartRunLobby lobby)
+    {
+        for (int slot = 1; slot <= AiBotIds.MaxBots; slot++)
+        {
+            ulong candidate = AiBotIds.ForSlot(slot);
+            if (!lobby.Players.Any(p => p.id == candidate))
+            {
+                return candidate;
+            }
+        }
+        return 0;
+    }
+
+    private static List<CharacterModel> GetSupportedCharacters()
+    {
+        var list = new List<CharacterModel>(6);
+        foreach (CharacterModel cm in ModelDb.AllCharacters)
+        {
+            if (cm != null && cm.Id != null)
+            {
+                list.Add(cm);
+            }
+        }
+        return list;
+    }
+
+    public static string ShortCharacterLabel(string? entry, bool zh)
+    {
+        if (string.IsNullOrWhiteSpace(entry))
+        {
+            return zh ? "随机" : "Random";
+        }
+        return entry.ToUpperInvariant() switch
+        {
+            "IRONCLAD" => zh ? "铁甲战士" : "Ironclad",
+            "SILENT" => zh ? "静默猎手" : "Silent",
+            "DEFECT" => zh ? "故障机器人" : "Defect",
+            "REGENT" => zh ? "储君" : "Regent",
+            "NECROBINDER" => zh ? "亡灵契约师" : "Necrobinder",
+            "FOOL" => zh ? "弄臣" : "Fool",
+            _ => entry,
+        };
+    }
+}
