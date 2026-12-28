@@ -1,5 +1,9 @@
 # STS2 AI Teammate (`Sts2AiTeammate`)
 
+[![Steam Workshop Subscribers](https://img.shields.io/steam/subscriptions/3865124550?style=flat-square&logo=steam&label=subscribers)](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550)
+[![Steam Workshop Favorites](https://img.shields.io/steam/favorites/3865124550?style=flat-square&logo=steam&label=favorites)](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550)
+[![Steam Workshop Views](https://img.shields.io/steam/views/3865124550?style=flat-square&logo=steam&label=views)](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550)
+
 [中文说明](README.zh-CN.md)
 
 Play **Slay the Spire 2** multiplayer co-op with **1–3 SpireNet AI teammates** inside a single game window — or mix AI bots with real human friends in your Steam / ENet host lobby!

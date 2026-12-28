@@ -1,5 +1,9 @@
 # STS2 AI 队友（`Sts2AiTeammate`）
 
+[![Steam Workshop Subscribers](https://img.shields.io/steam/subscriptions/3865124550?style=flat-square&logo=steam&label=subscribers)](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550)
+[![Steam Workshop Favorites](https://img.shields.io/steam/favorites/3865124550?style=flat-square&logo=steam&label=favorites)](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550)
+[![Steam Workshop Views](https://img.shields.io/steam/views/3865124550?style=flat-square&logo=steam&label=views)](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550)
+
 [English README](README.md)
 
 在**单个游戏窗口**里与 **1–3 名 SpireNet 多人合作 AI 队友**一起打《杀戮尖塔 2》联机模式，也兼容在 Steam / ENet 房主大厅中与真人好友混排（如 2 真人 + 1–2 AI）。
