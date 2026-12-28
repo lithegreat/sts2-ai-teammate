@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Build Sts2AiTeammate, bundle COOP.snm, write Windows installer, and run Sts2Rl.PeAudit."""
+"""Build lightweight Sts2AiTeammate add-on (depends on Sts2AiAutoPlay), write installer, and run Sts2Rl.PeAudit."""
 from __future__ import annotations
 
 import argparse
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +17,7 @@ DEFAULT_OUT_DIR = REPO_ROOT / "dist" / "Sts2AiTeammate"
 
 INSTALL_BAT = r"""@echo off
 setlocal
-title Install STS2 AI Teammate Mod (Sts2AiTeammate)
+title Install STS2 AI Teammate Add-on (Sts2AiTeammate)
 chcp 65001 >nul
 
 set "MOD_SRC=%~dp0"
@@ -48,26 +47,26 @@ if not exist "%GAME_DIR%\SlayTheSpire2.exe" (
 set "DEST=%GAME_DIR%\mods\Sts2AiTeammate"
 if not exist "%GAME_DIR%\mods" mkdir "%GAME_DIR%\mods"
 if not exist "%DEST%" mkdir "%DEST%"
-if not exist "%DEST%\data\spirenet" mkdir "%DEST%\data\spirenet"
 
-echo Installing Sts2AiTeammate into "%DEST%" ...
+echo Installing Sts2AiTeammate add-on into "%DEST%" ...
 copy /Y "%MOD_SRC%Sts2AiTeammate.dll" "%DEST%\" >nul
 copy /Y "%MOD_SRC%Sts2AiTeammate.json" "%DEST%\" >nul
-copy /Y "%MOD_SRC%Sts2Rl.Inference.dll" "%DEST%\" >nul
-copy /Y "%MOD_SRC%Sts2Rl.SpireObs.dll" "%DEST%\" >nul
 if exist "%MOD_SRC%THIRD_PARTY_NOTICES.md" copy /Y "%MOD_SRC%THIRD_PARTY_NOTICES.md" "%DEST%\" >nul
 if exist "%MOD_SRC%LICENSE" copy /Y "%MOD_SRC%LICENSE" "%DEST%\" >nul
-if exist "%MOD_SRC%data\spirenet\vocab.json" copy /Y "%MOD_SRC%data\spirenet\vocab.json" "%DEST%\data\spirenet\" >nul
-if exist "%MOD_SRC%data\spirenet\fair-localization-eng.json" copy /Y "%MOD_SRC%data\spirenet\fair-localization-eng.json" "%DEST%\data\spirenet\" >nul
-if exist "%MOD_SRC%models\*.snm" (
-    if not exist "%DEST%\models" mkdir "%DEST%\models"
-    copy /Y "%MOD_SRC%models\*.snm" "%DEST%\models\" >nul
-)
+
+rem Remove any legacy standalone copies so Sts2AiAutoPlay remains the single source of shared DLLs & models.
+if exist "%DEST%\Sts2Rl.Inference.dll" del /Q "%DEST%\Sts2Rl.Inference.dll"
+if exist "%DEST%\Sts2Rl.SpireObs.dll" del /Q "%DEST%\Sts2Rl.SpireObs.dll"
 
 echo.
+if not exist "%GAME_DIR%\mods\Sts2AiAutoPlay\Sts2AiAutoPlay.json" (
+    echo [NOTE] Sts2AiTeammate requires "STS2 AI Helper & Auto-Play" (Sts2AiAutoPlay ^>= 0.3.4-rc.1)
+    echo        installed via Steam Workshop or local mods\Sts2AiAutoPlay\.
+    echo.
+)
 echo [SUCCESS] Installed Sts2AiTeammate!
 echo Usage:
-echo   1. Enable Mods in Slay the Spire 2 Settings.
+echo   1. Enable both Sts2AiAutoPlay and Sts2AiTeammate in Slay the Spire 2 Settings.
 echo   2. Open Multiplayer -^> Host (Standard or Load Save).
 echo   3. Click "+ Add AI Teammate" in the top-right AI Teammates lobby panel.
 echo Hotkeys in-run:
@@ -137,33 +136,20 @@ def ensure_publicized_dir(explicit: str | None, game_data_dir: Path) -> Path:
     return out_dir.resolve()
 
 
-def find_coop_snm(explicit: str | None) -> Path | None:
-    if explicit:
-        p = Path(explicit)
-        if not p.is_file():
-            raise SystemExit(f"--coop-snm file not found: {p}")
-        return p.resolve()
-    for candidate in (
-        REPO_ROOT / "models" / "COOP.snm",
-        DEFAULT_OUT_DIR / "models" / "COOP.snm",
-        REPO_ROOT.parent / "ss_ai" / "dist" / "Sts2AiAutoPlay" / "models" / "COOP.snm",
-    ):
-        if candidate.is_file():
-            return candidate.resolve()
-    return None
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-dir", help="Path to game folder or data_sts2_windows_x86_64 containing sts2.dll")
     parser.add_argument("--publicized-dir", help="Path to directory containing compile-time publicized sts2.dll")
-    parser.add_argument("--coop-snm", help="Path to COOP.snm model file to bundle into dist/Sts2AiTeammate/models/")
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="Output directory")
     args = parser.parse_args()
 
     game_data_dir = find_game_data_dir(args.game_dir)
     pub_dir = ensure_publicized_dir(args.publicized_dir, game_data_dir)
     out_dir = Path(args.out_dir).resolve()
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     run([
         "dotnet", "build", str(MOD_PROJECT), "-c", "Release",
@@ -175,22 +161,11 @@ def main() -> None:
     for stale in (*out_dir.glob("*.pdb"), *out_dir.glob("*.deps.json")):
         stale.unlink()
 
-    coop_snm = find_coop_snm(args.coop_snm)
-    if coop_snm is not None:
-        models_dir = out_dir / "models"
-        models_dir.mkdir(parents=True, exist_ok=True)
-        dest = models_dir / "COOP.snm"
-        if coop_snm != dest:
-            shutil.copy2(coop_snm, dest)
-        print(f"Bundled co-op model: {dest} ({dest.stat().st_size / (1024 * 1024):.1f} MB)")
-    else:
-        print("WARNING: COOP.snm not found; pass --coop-snm <path> to bundle weights.", file=sys.stderr)
-
     (out_dir / "Install_Sts2AiTeammate.bat").write_text(INSTALL_BAT, encoding="ascii", newline="\r\n")
 
-    # Run Steam Workshop Rules 1-5 PE metadata self-audit on every output DLL.
+    # Run Steam Workshop Rules 1-5 PE metadata self-audit on Sts2AiTeammate.dll.
     run(["dotnet", "run", "--project", str(AUDIT_PROJECT), "-c", "Release", "--", str(out_dir)])
-    print(f"Packaged Sts2AiTeammate successfully -> {out_dir}")
+    print(f"Packaged lightweight Sts2AiTeammate add-on successfully -> {out_dir}")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,11 @@
 
 在**单个游戏窗口**里与 **1–3 名 SpireNet 多人合作 AI 队友**一起打《杀戮尖塔 2》联机模式，也兼容在 Steam / ENet 房主大厅中与真人好友混排（如 2 真人 + 1–2 AI）。
 
-本 Mod 为纯托管 **.NET 9** 实现（运行零外部依赖，无需 Python / PyTorch / CUDA / 原生 DLL），复用共享核心库 [lithegreat/sts2-ai-core](https://github.com/lithegreat/sts2-ai-core) 与 [lithegreat/sts2-ai](https://github.com/lithegreat/sts2-ai) 训练的多人合作模型（`COOP.snm`）。
+本 Mod 作为 [STS2 AI 助手与自动托管（`Sts2AiAutoPlay`）](https://github.com/lithegreat/sts2-ai) 的**超轻量扩展插件（仅 ~100 KB）**，通过游戏原生 `dependencies` 声明依赖 `Sts2AiAutoPlay`，运行时直接复用其已加载的纯 .NET 9 推理/观测 DLL（`Sts2Rl.Inference.dll`、`Sts2Rl.SpireObs.dll`）、词表与多人合作模型 `COOP.snm`——**零重复 DLL、零重复权重**，主 Mod 更新模型后本插件自动同步享用最新棋力。
+
+## 前置依赖
+
+- 需同时安装并启用 **STS2 AI Helper & Auto-Play（`Sts2AiAutoPlay >= 0.3.4-rc.1`）**（Steam 创意工坊订阅时会自动提示一键连带订阅）。
 
 ## 核心功能
 
@@ -27,8 +31,8 @@ cd sts2-ai-teammate
 # 运行纯 .NET 9 单元测试（无需游戏 DLL）
 dotnet run --project tests/Sts2AiTeammate.Tests/Sts2AiTeammate.Tests.csproj -c Release
 
-# 编译 Release、打包 COOP.snm、生成一键安装脚本并执行 PE 审计
-python3 scripts/package_mod.py --game-dir <游戏目录> --coop-snm <COOP.snm路径>
+# 编译轻量插件 Release、生成一键安装脚本并执行 PE 审计
+python3 scripts/package_mod.py --game-dir <游戏目录>
 ```
 
 ## 许可与致谢

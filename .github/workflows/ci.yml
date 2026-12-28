@@ -41,7 +41,9 @@ jobs:
           from pathlib import Path
           manifest = json.loads(Path("src/Sts2AiTeammate/Sts2AiTeammate.json").read_text(encoding="utf-8"))
           assert re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", manifest["version"])
-          for key in ("id", "name", "version", "has_dll", "extra_dlls"):
+          for key in ("id", "name", "version", "has_dll", "dependencies"):
               assert key in manifest, f"Missing {key}"
+          deps = manifest["dependencies"]
+          assert any(d.get("id") == "Sts2AiAutoPlay" and d.get("min_version") for d in deps), f"Missing Sts2AiAutoPlay dependency: {deps}"
           print("Validated Sts2AiTeammate.json v" + manifest["version"])
           PY

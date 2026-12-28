@@ -17,18 +17,19 @@ using Sts2Rl.Inference.SpireNet;
 namespace Sts2AiTeammate;
 
 /// <summary>
-/// Pure-.NET 9 STS2 AI Teammate Mod entry point.
-/// Reuses Sts2Rl.Inference &amp; Sts2Rl.SpireObs from sts2-ai-core and drives 1-3 virtual AI
-/// teammates in multiplayer Host runs using the SpireNet Co-op model (COOP.snm / COOP_2P.snm).
-/// All asset &amp; preference reads/writes go exclusively through MegaCrit's official ModStorage API.
+/// Lightweight STS2 AI Teammate add-on for Sts2AiAutoPlay.
+/// Reuses Sts2AiAutoPlay's loaded Sts2Rl.Inference / Sts2Rl.SpireObs DLLs, SpireNet vocabulary,
+/// and COOP.snm weights via MegaCrit's official ModStorage API (zero duplicate DLLs or models).
 /// </summary>
 [ModInitializer(nameof(Init))]
 public static class AiTeammateMod
 {
     public const string ModId = "Sts2AiTeammate";
+    public const string PrerequisiteModId = "Sts2AiAutoPlay";
     private const string PrefsKey = "preferences.json";
 
     private static ModStorage? _storage;
+    private static ModStorage? _sharedAssetStorage;
     private static FrameSource? _frames;
     private static RemoteSeatDriver? _driver;
     private static TeammateHudOverlay? _hud;
@@ -86,6 +87,7 @@ public static class AiTeammateMod
         try
         {
             _storage = ModStorage.For(ModId);
+            _sharedAssetStorage = TryGetSharedAssetStorage();
             Preferences = TeammatePreferences.FromJson(_storage.ReadText(PrefsKey));
 
             var harmony = new Harmony("sts2rl.aiteammate");
@@ -93,18 +95,41 @@ public static class AiTeammateMod
             LobbyBotController.Install(harmony);
             RemoteChoiceRouter.Install(harmony);
 
-            // Install shared SpireObs hooks (idempotent with Sts2AiAutoPlay via distinct Harmony ID or safe patches).
-            InstallSpireObsSubsystem(_storage);
+            // Install shared SpireObs hooks (idempotent with Sts2AiAutoPlay via SpireObsBridge).
+            InstallSpireObsSubsystem(_storage, _sharedAssetStorage);
 
             _hud = new TeammateHudOverlay();
             Callable.From(() => { _ = MainLoopAsync(); }).CallDeferred();
-            GD.Print("[Sts2AiTeammate] Initialized successfully.");
+            GD.Print("[Sts2AiTeammate] Initialized successfully (reusing Sts2AiAutoPlay assets & engine).");
         }
         catch (Exception ex)
         {
             _loadError = $"Init error: {ex.Message}";
             GD.PrintErr($"[Sts2AiTeammate] {ex}");
         }
+    }
+
+    private static ModStorage? TryGetSharedAssetStorage()
+    {
+        try
+        {
+            return ModStorage.For(PrerequisiteModId);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] Prerequisite mod '{PrerequisiteModId}' storage unavailable: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static string? ReadSharedModText(ModStorage ownStorage, ModStorage? sharedStorage, string relPath)
+    {
+        string? text = ownStorage.ReadModFolderText(relPath);
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+        return sharedStorage?.ReadModFolderText(relPath);
     }
 
     public static void SavePreferences()
@@ -119,16 +144,16 @@ public static class AiTeammateMod
         }
     }
 
-    private static void InstallSpireObsSubsystem(ModStorage storage)
+    private static void InstallSpireObsSubsystem(ModStorage storage, ModStorage? sharedStorage)
     {
-        string? vocabJson = storage.ReadModFolderText("data/spirenet/vocab.json");
+        string? vocabJson = ReadSharedModText(storage, sharedStorage, "data/spirenet/vocab.json");
         if (string.IsNullOrWhiteSpace(vocabJson))
         {
-            _loadError = "Missing data/spirenet/vocab.json";
+            _loadError = $"Missing data/spirenet/vocab.json (requires {PrerequisiteModId})";
             GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
             return;
         }
-        string? engLocJson = storage.ReadModFolderText("data/spirenet/fair-localization-eng.json");
+        string? engLocJson = ReadSharedModText(storage, sharedStorage, "data/spirenet/fair-localization-eng.json");
 
         SpireAdvisor.SpireObsBridge.EnsureObsHooksInstalled("sts2rl.spireobs.capture");
 
@@ -147,30 +172,64 @@ public static class AiTeammateMod
         GD.Print($"[Sts2AiTeammate] SpireNet pure-.NET engine ready (model={_activeModelName}, rf={_frames.EffectiveResetFlags}).");
     }
 
+    private static bool TryResolveModelSource(
+        int playerCount,
+        out ModStorage? sourceStorage,
+        out bool fromUserData,
+        out string? relPath,
+        out string displayName)
+    {
+        // Search order:
+        //   1) Sts2AiTeammate user data override
+        //   2) Sts2AiTeammate mod folder (if user manually dropped a custom .snm)
+        //   3) Sts2AiAutoPlay user data override
+        //   4) Sts2AiAutoPlay shipped mod folder (default zero-duplication path)
+        (ModStorage? Storage, bool UserData, string Tag)[] sources =
+        {
+            (_storage, true, "own-user"),
+            (_storage, false, "own-mod"),
+            (_sharedAssetStorage, true, "autoplay-user"),
+            (_sharedAssetStorage, false, "autoplay-mod"),
+        };
+
+        for (int i = 0; i < sources.Length; i++)
+        {
+            ModStorage? st = sources[i].Storage;
+            if (st == null)
+            {
+                continue;
+            }
+            bool userData = sources[i].UserData;
+            Func<string, bool> exists = userData ? st.Exists : st.ModFolderFileExists;
+            (string? path, string name) = CharacterModelResolver.ResolveCoopSnm(exists, characterKey: null, playerCount: playerCount);
+            if (!string.IsNullOrEmpty(path))
+            {
+                sourceStorage = st;
+                fromUserData = userData;
+                relPath = path;
+                displayName = name;
+                return true;
+            }
+        }
+
+        sourceStorage = null;
+        fromUserData = false;
+        relPath = null;
+        displayName = string.Empty;
+        return false;
+    }
+
     private static bool TryEnsureCoopModel(int playerCount, bool wait = false)
     {
-        if (_storage == null)
+        if (!TryResolveModelSource(playerCount, out ModStorage? sourceStorage, out bool fromUserData, out string? relPath, out string displayName)
+            || sourceStorage == null
+            || string.IsNullOrEmpty(relPath))
         {
-            return false;
-        }
-        ModStorage storage = _storage;
-
-        (string? relPath, string displayName) = CharacterModelResolver.ResolveCoopSnm(
-            name => storage.Exists(name), characterKey: null, playerCount: playerCount);
-        bool fromUserData = relPath != null;
-        if (relPath == null)
-        {
-            (relPath, displayName) = CharacterModelResolver.ResolveCoopSnm(
-                name => storage.ModFolderFileExists(name), characterKey: null, playerCount: playerCount);
-        }
-
-        if (string.IsNullOrEmpty(relPath))
-        {
-            _loadError = "Missing models/COOP.snm";
+            _loadError = $"Missing models/COOP.snm (requires {PrerequisiteModId})";
             return false;
         }
 
-        string cacheKey = (fromUserData ? "user:" : "mod:") + relPath;
+        string cacheKey = $"{sourceStorage.ModId}:{(fromUserData ? "user" : "mod")}:{relPath}";
         if (_activeModel != null && string.Equals(_activeModelKey, cacheKey, StringComparison.OrdinalIgnoreCase))
         {
             return true;
@@ -180,10 +239,10 @@ public static class AiTeammateMod
         {
             if (!ModelLoads.TryGetValue(cacheKey, out Task<SpireNetModel>? task))
             {
-                byte[]? bytes = fromUserData ? storage.ReadBytes(relPath) : storage.ReadModFolderBytes(relPath);
+                byte[]? bytes = fromUserData ? sourceStorage.ReadBytes(relPath) : sourceStorage.ReadModFolderBytes(relPath);
                 if (bytes == null || bytes.Length == 0)
                 {
-                    _loadError = $"Failed to read {relPath}";
+                    _loadError = $"Failed to read {relPath} from {sourceStorage.ModId}";
                     return false;
                 }
                 task = Task.Run(() => SpireNetModel.LoadFromBytes(bytes));

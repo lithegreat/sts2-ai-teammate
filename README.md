@@ -4,7 +4,11 @@
 
 Play **Slay the Spire 2** multiplayer co-op with **1–3 SpireNet AI teammates** inside a single game window — or mix AI bots with real human friends in your Steam / ENet host lobby!
 
-Built as a pure managed **.NET 9** mod (zero Python, PyTorch, CUDA, or native DLLs required at runtime) reusing [lithegreat/sts2-ai-core](https://github.com/lithegreat/sts2-ai-core) and the multiplayer co-op SpireNet model (`COOP.snm`) trained in [lithegreat/sts2-ai](https://github.com/lithegreat/sts2-ai).
+Designed as a **lightweight add-on (~100 KB)** for [STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay`)](https://github.com/lithegreat/sts2-ai): it declares `Sts2AiAutoPlay` as a prerequisite mod and directly reuses its pure-.NET 9 inference DLLs (`Sts2Rl.Inference.dll`, `Sts2Rl.SpireObs.dll`), vocabulary, and `COOP.snm` multiplayer weights with **zero duplicate DLLs or model files**.
+
+## Prerequisites
+
+- **STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.4-rc.1`)** installed and enabled. Whenever `Sts2AiAutoPlay` updates its `COOP.snm` co-op model, `Sts2AiTeammate` automatically uses the latest weights!
 
 ## Features
 
@@ -27,8 +31,8 @@ cd sts2-ai-teammate
 # Run unit tests (no game DLLs required)
 dotnet run --project tests/Sts2AiTeammate.Tests/Sts2AiTeammate.Tests.csproj -c Release
 
-# Build, bundle COOP.snm, generate Windows installer, and run PE compliance audit
-python3 scripts/package_mod.py --game-dir <path-to-Slay-the-Spire-2> --coop-snm <path-to-COOP.snm>
+# Build lightweight add-on, generate Windows installer, and run PE compliance audit
+python3 scripts/package_mod.py --game-dir <path-to-Slay-the-Spire-2>
 ```
 
 ## License & Attribution

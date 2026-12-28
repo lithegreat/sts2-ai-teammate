@@ -25,8 +25,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="$(CoreDir)src\Sts2Rl.Inference\Sts2Rl.Inference.csproj" />
-    <ProjectReference Include="$(CoreDir)src\Sts2Rl.SpireObs\Sts2Rl.SpireObs.csproj" />
+    <!-- Provided at runtime by prerequisite mod Sts2AiAutoPlay in the shared AssemblyLoadContext. -->
+    <ProjectReference Include="$(CoreDir)src\Sts2Rl.Inference\Sts2Rl.Inference.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="$(CoreDir)src\Sts2Rl.SpireObs\Sts2Rl.SpireObs.csproj">
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -37,8 +42,6 @@
     <Content Include="Sts2AiTeammate.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(CoreDir)schemas\spirenet\vocab.json" Link="data\spirenet\vocab.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(CoreDir)schemas\spirenet\fair-localization-eng.json" Link="data\spirenet\fair-localization-eng.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
