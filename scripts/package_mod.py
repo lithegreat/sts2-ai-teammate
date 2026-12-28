@@ -155,7 +155,7 @@ def main() -> None:
         "dotnet", "build", str(MOD_PROJECT), "-c", "Release",
         f"-p:GameDataDir={ensure_trailing_sep(game_data_dir)}",
         f"-p:SpirePublicizedDir={ensure_trailing_sep(pub_dir)}",
-        f"-p:OutputPath={ensure_trailing_sep(out_dir)}",
+        f"-p:ModOutputPath={ensure_trailing_sep(out_dir)}",
     ])
 
     for stale in (*out_dir.glob("*.pdb"), *out_dir.glob("*.deps.json")):

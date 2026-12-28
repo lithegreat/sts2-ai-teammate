@@ -16,7 +16,8 @@
     <!-- Reference-only publicized sts2.dll (unmodified sts2.dll loads at runtime). -->
     <SpirePublicizedDir Condition="'$(SpirePublicizedDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\runtime\publicized\sts2.dll')">$(MSBuildThisFileDirectory)..\..\runtime\publicized\</SpirePublicizedDir>
     <SpirePublicizedDir Condition="'$(SpirePublicizedDir)' == ''">$(GameDataDir)</SpirePublicizedDir>
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\dist\Sts2AiTeammate\</OutputPath>
+    <OutputPath Condition="'$(ModOutputPath)' != ''">$(ModOutputPath)</OutputPath>
+    <OutputPath Condition="'$(ModOutputPath)' == ''">$(MSBuildThisFileDirectory)..\..\dist\Sts2AiTeammate\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
