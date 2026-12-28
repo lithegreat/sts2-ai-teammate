@@ -146,6 +146,7 @@ public static class LobbyBotController
             return;
         }
 
+        LoadRunLobby? loadLobby = __instance._runLobby;
         Callable.From(() =>
         {
             bool zh = AiTeammateMod.IsChineseLocale;
@@ -156,7 +157,14 @@ public static class LobbyBotController
                     string charName = ShortCharacterLabel(sp.CharacterId?.Entry, zh);
                     string display = AiBotIds.FormatName(sp.NetId, charName, zh);
                     VirtualNetBridge.ConnectBot(host, sp.NetId, display);
-                    VirtualNetBridge.SendFromBot(host, sp.NetId, new ClientLoadJoinRequestMessage());
+                    if (loadLobby != null)
+                    {
+                        AdmitBotToLoadLobby(loadLobby, host, sp.NetId);
+                    }
+                    else
+                    {
+                        VirtualNetBridge.SendFromBot(host, sp.NetId, new ClientLoadJoinRequestMessage());
+                    }
                     VirtualNetBridge.SendFromBot(host, sp.NetId, new LobbyPlayerSetReadyMessage { ready = true });
                     GD.Print($"[Sts2AiTeammate] Auto-rejoined saved AI teammate {display} ({sp.NetId}).");
                 }
@@ -350,16 +358,17 @@ public static class LobbyBotController
         {
             VirtualNetBridge.ConnectBot(host, botId, displayName);
 
-            var unlocks = SaveManager.Instance.GenerateUnlockStateFromProgress().ToSerializable();
             int maxStdAsc = Math.Max(10, SaveManager.Instance.Progress.MaxMultiplayerAscension);
             int maxBlitzAsc = Math.Max(10, SaveManager.Instance.Progress.MaxBlitzAscension);
 
-            VirtualNetBridge.SendFromBot(host, botId, new ClientLobbyJoinRequestMessage
+            // Admit the in-process bot directly into StartRunLobby (exact vanilla steps from
+            // HandleClientLobbyJoinRequestMessage) so third-party remote-client handshake mods
+            // (such as RitsuLib NetChecksums) never drop the bot's join request and cause timeout.
+            if (!AdmitBotToStartLobby(lobby, host, botId, maxStdAsc, maxBlitzAsc))
             {
-                unlockState = unlocks,
-                maxStandardAscension = maxStdAsc,
-                maxBlitzAscension = maxBlitzAsc,
-            });
+                VirtualNetBridge.DisconnectBot(host, botId);
+                return;
+            }
 
             VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerChangedCharacterMessage
             {
@@ -546,6 +555,77 @@ public static class LobbyBotController
 
             _botListBox.AddChild(rowPanel);
         }
+    }
+
+    private static bool AdmitBotToStartLobby(
+        StartRunLobby lobby,
+        NetHostGameService host,
+        ulong botId,
+        int maxStdAsc,
+        int maxBlitzAsc)
+    {
+        var unlocks = SaveManager.Instance.GenerateUnlockStateFromProgress().ToSerializable();
+        StartRunLobbyPlayer? added = lobby.TryAddPlayerInFirstAvailableSlot(
+            unlocks,
+            maxStdAsc,
+            maxBlitzAsc,
+            host.LocalVersion.IsModded(),
+            botId);
+        if (!added.HasValue)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] StartRunLobby had no available slot for bot {botId}.");
+            return false;
+        }
+
+        StartRunLobbyPlayer lobbyPlayer = added.Value;
+        lobby.UpdateMaxSharedAscension(sync: true);
+        host.SetPeerReadyForBroadcasting(botId);
+
+        var joinedMsg = new PlayerJoinedMessage { lobbyPlayer = lobbyPlayer };
+        foreach (StartRunLobbyPlayer other in lobby.Players)
+        {
+            if (other.id != host.NetId && other.id != botId && !AiBotIds.IsBotId(other.id))
+            {
+                host.SendMessage(joinedMsg, other.id);
+            }
+        }
+
+        lobby.RemoveConnectingPlayer(botId);
+        lobby.LobbyListener?.PlayerConnected(lobbyPlayer);
+        return true;
+    }
+
+    private static void AdmitBotToLoadLobby(
+        LoadRunLobby loadLobby,
+        NetHostGameService host,
+        ulong botId)
+    {
+        if (loadLobby.Players.Any(p => p.id == botId))
+        {
+            loadLobby.RemoveConnectingPlayer(botId);
+            return;
+        }
+
+        var lobbyPlayer = new LoadRunLobbyPlayer
+        {
+            id = botId,
+            isReady = false,
+            isModded = host.LocalVersion.IsModded(),
+        };
+        loadLobby.Players.Add(lobbyPlayer);
+        loadLobby.LobbyListener?.PlayerConnected(lobbyPlayer);
+        host.SetPeerReadyForBroadcasting(botId);
+
+        var reconnectedMsg = new PlayerReconnectedMessage { player = lobbyPlayer };
+        foreach (LoadRunLobbyPlayer other in loadLobby.Players)
+        {
+            if (other.id != host.NetId && other.id != botId && !AiBotIds.IsBotId(other.id))
+            {
+                host.SendMessage(reconnectedMsg, other.id);
+            }
+        }
+
+        loadLobby.RemoveConnectingPlayer(botId);
     }
 
     private static ulong AllocateFreeBotId(StartRunLobby lobby)
