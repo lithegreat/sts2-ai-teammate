@@ -103,6 +103,21 @@ public static class VirtualNetBridge
         }
     }
 
+    public static void EnsureBotRegistered(ulong peerId, string fallbackName)
+    {
+        if (!AiBotIds.IsBotId(peerId))
+        {
+            return;
+        }
+        lock (SyncLock)
+        {
+            if (!ActiveBotNames.ContainsKey(peerId))
+            {
+                ActiveBotNames[peerId] = fallbackName;
+            }
+        }
+    }
+
     public static void BindHost(NetHostGameService host)
     {
         _activeHost = host;

@@ -30,6 +30,7 @@ public static class AiTeammateMod
 
     private static ModStorage? _storage;
     private static ModStorage? _sharedAssetStorage;
+    private static Harmony? _harmony;
     private static FrameSource? _frames;
     private static RemoteSeatDriver? _driver;
     private static TeammateHudOverlay? _hud;
@@ -69,10 +70,11 @@ public static class AiTeammateMod
             _sharedAssetStorage = TryGetSharedAssetStorage();
             Preferences = TeammatePreferences.FromJson(_storage.ReadText(PrefsKey));
 
-            var harmony = new Harmony("sts2rl.aiteammate");
-            VirtualNetBridge.Install(harmony);
-            LobbyBotController.Install(harmony);
-            RemoteChoiceRouter.Install(harmony);
+            _harmony = new Harmony("sts2rl.aiteammate");
+            VirtualNetBridge.Install(_harmony);
+            LobbyBotController.Install(_harmony);
+            RemoteChoiceRouter.Install(_harmony);
+            QuickSlCompat.TryInstall(_harmony);
 
             // Install shared SpireObs hooks (idempotent with Sts2AiAutoPlay via SpireObsBridge).
             InstallSpireObsSubsystem(_storage, _sharedAssetStorage);
@@ -261,6 +263,7 @@ public static class AiTeammateMod
     private static async Task MainLoopAsync()
     {
         var clock = Stopwatch.StartNew();
+        bool checkedDeferredCompat = false;
         while (true)
         {
             try
@@ -272,6 +275,12 @@ public static class AiTeammateMod
                     continue;
                 }
                 await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+                if (!checkedDeferredCompat && _harmony != null)
+                {
+                    checkedDeferredCompat = true;
+                    QuickSlCompat.TryInstall(_harmony);
+                }
 
                 HandleHotkeys();
                 TickRun(clock.ElapsedMilliseconds);
@@ -313,14 +322,18 @@ public static class AiTeammateMod
             return;
         }
 
-        // Check if this run actually has any virtual AI teammates.
+        // Check if this run actually has any virtual AI teammates, and ensure VirtualNetBridge
+        // keeps every bot registered across normal Load Game and QuickSL reloads.
         bool hasBotsInRun = false;
         for (int i = 0; i < run.Players.Count; i++)
         {
-            if (AiBotIds.IsBotId(run.Players[i].NetId))
+            var p = run.Players[i];
+            if (AiBotIds.IsBotId(p.NetId))
             {
                 hasBotsInRun = true;
-                break;
+                VirtualNetBridge.EnsureBotRegistered(
+                    p.NetId,
+                    LobbyBotController.ResolveBotDisplayName(p.NetId, p.Character?.Id.Entry));
             }
         }
         if (!hasBotsInRun)
