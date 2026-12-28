@@ -400,6 +400,6 @@ public static class AiTeammateMod
             return;
         }
         _lastHudRefreshMs = nowMs;
-        _hud.Refresh(_driver.BuildStatusSnapshots(run), warning);
+        _hud.Refresh(_driver.BuildStatusSnapshots(run, _activeModel), warning);
     }
 }

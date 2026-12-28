@@ -50,6 +50,9 @@ public sealed class BotHandCardView
     public required string CostText { get; init; }
     public bool Playable { get; init; }
     public bool NeedsTarget { get; init; }
+    public bool IsRecommended { get; set; }
+    public float RecommendProb { get; set; }
+    public string RecommendTargetName { get; set; } = "";
     public List<BotTargetView> ValidTargets { get; init; } = new();
 }
 
@@ -60,6 +63,9 @@ public sealed class BotPotionView
     public required string Title { get; init; }
     public bool Usable { get; init; }
     public bool NeedsTarget { get; init; }
+    public bool IsRecommended { get; set; }
+    public float RecommendProb { get; set; }
+    public string RecommendTargetName { get; set; } = "";
     public List<BotTargetView> ValidTargets { get; init; } = new();
 }
 
@@ -76,9 +82,21 @@ public sealed class BotStatusSnapshot
     public int MaxEnergy;
     public bool InCombat;
     public bool EndedTurn;
+    public bool EndTurnRecommended;
+    public float EndTurnRecommendProb;
     public string StatusText = "";
     public List<BotHandCardView> HandCards = new();
     public List<BotPotionView> Potions = new();
+}
+
+internal sealed class CachedBotRecommendation
+{
+    public string StateKey = "";
+    public Verb Verb;
+    public CardModel? Card;
+    public int PotionSlot = -1;
+    public string TargetName = "";
+    public float Probability;
 }
 
 internal enum ManualCommandKind
@@ -126,6 +144,7 @@ public sealed class RemoteSeatDriver
     private readonly HashSet<ulong> _chestOpenedThisRoom = new();
     private readonly HashSet<CardReward> _skippedCardRewards = new();
     private readonly Queue<ManualBotCommand> _manualQueue = new();
+    private readonly Dictionary<ulong, CachedBotRecommendation> _recCache = new();
     private readonly SpireNetCycleGuard _cycleGuard = new();
 
     private RunState? _run;
@@ -183,12 +202,13 @@ public sealed class RemoteSeatDriver
         _chestOpenedThisRoom.Clear();
         _skippedCardRewards.Clear();
         _manualQueue.Clear();
+        _recCache.Clear();
         _cycleGuard.Reset();
         RemoteChoiceRouter.ResetForRun();
         SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
     }
 
-    public List<BotStatusSnapshot> BuildStatusSnapshots(RunState run)
+    public List<BotStatusSnapshot> BuildStatusSnapshots(RunState run, SpireNetModel? model = null)
     {
         CombatManager? cm = CombatManager.Instance;
         bool inCombat = cm != null && cm.IsInProgress;
@@ -293,9 +313,151 @@ public sealed class RemoteSeatDriver
                 });
             }
 
+            if (inCombat && !endedTurn && model != null && rm != null && cs != null && p.Creature.IsAlive)
+            {
+                AnnotateCombatRecommendation(cm!, rm, run, cs, p, s, model, snap);
+            }
+
             list.Add(snap);
         }
         return list;
+    }
+
+    private void AnnotateCombatRecommendation(
+        CombatManager cm,
+        RunManager rm,
+        RunState run,
+        CombatState cs,
+        Player bot,
+        int seat,
+        SpireNetModel model,
+        BotStatusSnapshot snap)
+    {
+        string key = BuildCombatRecommendKey(cs, bot, snap);
+        if (!_recCache.TryGetValue(bot.NetId, out CachedBotRecommendation? rec) || !string.Equals(rec.StateKey, key, StringComparison.Ordinal))
+        {
+            rec = ComputeCombatRecommendation(cm, rm, run, bot, seat, model, key);
+            if (rec != null)
+            {
+                _recCache[bot.NetId] = rec;
+            }
+        }
+        if (rec == null || rec.Verb == Verb.Invalid)
+        {
+            return;
+        }
+        if (rec.Verb == Verb.PlayCard && rec.Card != null)
+        {
+            for (int i = 0; i < snap.HandCards.Count; i++)
+            {
+                if (ReferenceEquals(snap.HandCards[i].Card, rec.Card))
+                {
+                    snap.HandCards[i].IsRecommended = true;
+                    snap.HandCards[i].RecommendProb = rec.Probability;
+                    snap.HandCards[i].RecommendTargetName = rec.TargetName;
+                    break;
+                }
+            }
+        }
+        else if (rec.Verb == Verb.UsePotion && rec.PotionSlot >= 0)
+        {
+            for (int i = 0; i < snap.Potions.Count; i++)
+            {
+                if (snap.Potions[i].SlotIndex == rec.PotionSlot)
+                {
+                    snap.Potions[i].IsRecommended = true;
+                    snap.Potions[i].RecommendProb = rec.Probability;
+                    snap.Potions[i].RecommendTargetName = rec.TargetName;
+                    break;
+                }
+            }
+        }
+        else if (rec.Verb == Verb.EndTurn)
+        {
+            snap.EndTurnRecommended = true;
+            snap.EndTurnRecommendProb = rec.Probability;
+        }
+    }
+
+    private static string BuildCombatRecommendKey(CombatState cs, Player bot, BotStatusSnapshot snap)
+    {
+        var sb = new System.Text.StringBuilder(128);
+        sb.Append(cs.RoundNumber).Append('|').Append(bot.NetId).Append('|')
+          .Append(snap.Hp).Append('/').Append(snap.Block).Append('|')
+          .Append(snap.Energy).Append('|');
+        for (int i = 0; i < snap.HandCards.Count; i++)
+        {
+            sb.Append(snap.HandCards[i].Card.Id.Entry).Append(snap.HandCards[i].CostText).Append(snap.HandCards[i].Playable ? '1' : '0').Append(',');
+        }
+        sb.Append('|');
+        for (int i = 0; i < snap.Potions.Count; i++)
+        {
+            sb.Append(snap.Potions[i].SlotIndex).Append(snap.Potions[i].Potion.Id.Entry).Append(snap.Potions[i].Usable ? '1' : '0').Append(',');
+        }
+        sb.Append('|');
+        foreach (Creature e in cs._enemies)
+        {
+            sb.Append(e.CurrentHp).Append('/').Append(e.Block).Append(',');
+        }
+        return sb.ToString();
+    }
+
+    private CachedBotRecommendation? ComputeCombatRecommendation(
+        CombatManager cm,
+        RunManager rm,
+        RunState run,
+        Player bot,
+        int seat,
+        SpireNetModel model,
+        string stateKey)
+    {
+        try
+        {
+            if (_runContext == null)
+            {
+                _runContext = new RunContext(run, _counters);
+            }
+            NotReady status = CombatDecision.EnumerateForSeat(cm, rm, run, seat, _combatCtx, _decision, includeOtherSeatsReadOnly: true);
+            if (status != NotReady.Ready || _decision.Actions.Count == 0)
+            {
+                return null;
+            }
+            SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext);
+            _frames.SetResetFlags(model.ResetFlags);
+            byte[] frame = _frames.Encode(_decision, _episodeId, ++_stepId, autoSteps: 0);
+            List<int> bans = BuildBotBans(_decision, run, bot, seat);
+            SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
+
+            var candidates = new List<SeatActionCandidate>(_decision.Actions.Count);
+            for (int i = 0; i < _decision.Actions.Count; i++)
+            {
+                LegalAction a = _decision.Actions[i];
+                candidates.Add(new SeatActionCandidate(i, a.Seat, a.Verb == Verb.EndTurn));
+            }
+            int bestIdx = TeammateDecisionLogic.SelectBestBotAction(
+                pred.Logits, candidates, seat, isCombat: true, humanReadyToEndTurn: true,
+                TeammateCombatCoopMode.FreeConcurrent, bans);
+            if (bestIdx < 0 || bestIdx >= _decision.Actions.Count)
+            {
+                return null;
+            }
+            LegalAction chosen = _decision.Actions[bestIdx];
+            float prob = bestIdx < pred.Probabilities.Length ? pred.Probabilities[bestIdx] : 0f;
+            string targetName = chosen.Target.Kind == RefKind.Creature ? (chosen.Target.Creature?.Name ?? "") : "";
+            return new CachedBotRecommendation
+            {
+                StateKey = stateKey,
+                Verb = chosen.Verb,
+                Card = chosen.Verb == Verb.PlayCard ? chosen.Source.Card : null,
+                PotionSlot = chosen.Verb == Verb.UsePotion ? chosen.Source.Index : -1,
+                TargetName = targetName,
+                Probability = prob,
+            };
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static List<BotTargetView> CollectCardTargets(CardModel card, Player owner, CombatState cs)
@@ -410,7 +572,7 @@ public sealed class RemoteSeatDriver
 
         if (prefs.Paused)
         {
-            MarkAllBotsStatus(run, AiTeammateMod.IsChineseLocale ? "已暂停 (F6 · 可手动指挥)" : "Paused (F6 · Manual OK)");
+            MarkAllBotsStatus(run, AiTeammateMod.IsChineseLocale ? "已暂停" : "Paused");
             return;
         }
 

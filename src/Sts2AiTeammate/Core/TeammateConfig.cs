@@ -25,11 +25,9 @@ public enum TeammateCombatCoopMode
 
 public sealed class TeammatePreferences
 {
-    public static readonly int[] SpeedPresetsMs = { 120, 400, 800 };
-
     public TeammateVotingMode VotingMode { get; set; } = TeammateVotingMode.FollowHuman;
     public TeammateCombatCoopMode CombatCoopMode { get; set; } = TeammateCombatCoopMode.FreeConcurrent;
-    public int SpeedPresetIndex { get; set; } = 1; // 400ms natural pacing default
+    public int SpeedPresetIndex { get; set; } = HudPreferences.DefaultDelayPresetIndex; // 0.45s matching Sts2AiAutoPlay
     public int OpacityPresetIndex { get; set; } = 0;
     public bool HudCollapsed { get; set; }
     public float HudX { get; set; } = -1f;
@@ -68,19 +66,16 @@ public sealed class TeammatePreferences
 
     public float IdleOpacity => HudPreferences.GetOpacityAlpha(OpacityPresetIndex);
 
-    public int ActionDelayMs
+    public float ActionDelaySeconds => HudPreferences.GetDelaySeconds(SpeedPresetIndex);
+
+    public int ActionDelayMs => (int)MathF.Round(ActionDelaySeconds * 1000f);
+
+    public void StepSpeed(int delta)
     {
-        get
-        {
-            int idx = Math.Clamp(SpeedPresetIndex, 0, SpeedPresetsMs.Length - 1);
-            return SpeedPresetsMs[idx];
-        }
+        SpeedPresetIndex = HudPreferences.NormalizeDelayPresetIndex(SpeedPresetIndex + delta);
     }
 
-    public void CycleSpeed()
-    {
-        SpeedPresetIndex = (SpeedPresetIndex + 1) % SpeedPresetsMs.Length;
-    }
+    public void CycleSpeed() => StepSpeed(1);
 
     public void CycleOpacity()
     {
@@ -122,7 +117,7 @@ public sealed class TeammatePreferences
             {
                 return new TeammatePreferences();
             }
-            prefs.SpeedPresetIndex = Math.Clamp(prefs.SpeedPresetIndex, 0, SpeedPresetsMs.Length - 1);
+            prefs.SpeedPresetIndex = HudPreferences.NormalizeDelayPresetIndex(prefs.SpeedPresetIndex);
             prefs.OpacityPresetIndex = HudPreferences.NormalizeOpacityLevel(prefs.OpacityPresetIndex);
             prefs.CustomBotNames ??= new Dictionary<int, string>();
             if (!Enum.IsDefined(prefs.VotingMode))

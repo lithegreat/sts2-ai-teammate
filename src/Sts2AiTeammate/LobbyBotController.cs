@@ -27,6 +27,7 @@ namespace Sts2AiTeammate;
 public static class LobbyBotController
 {
     private static bool _installed;
+    private static NCharacterSelectScreen? _activeScreen;
     private static StartRunLobby? _activeStartLobby;
     private static NetHostGameService? _lobbyHost;
     private static int _maxPlayers = 4;
@@ -86,6 +87,7 @@ public static class LobbyBotController
         {
             return;
         }
+        _activeScreen = __instance;
         _activeStartLobby = __instance._lobby;
         _lobbyHost = host;
         _maxPlayers = Math.Clamp(maxPlayers, 2, 4);
@@ -110,6 +112,7 @@ public static class LobbyBotController
         _speedToggleButton = null;
 
         bool startingRun = _activeStartLobby?.IsAboutToBeginGame() == true;
+        _activeScreen = null;
         _activeStartLobby = null;
         if (!startingRun)
         {
@@ -277,6 +280,7 @@ public static class LobbyBotController
         {
             Text = zh ? "+ 添加 AI 队友" : "+ Add AI Teammate",
             CustomMinimumSize = new Vector2(0, 32),
+            TooltipText = zh ? "向当前多人房间加入一名 SpireNet AI 队友（最多 4 人同队）" : "Add a SpireNet AI teammate to the lobby (up to 4 players total)",
         };
         HudTheme.ApplyStepButtonStyle(_addButton, style);
         _addButton.Pressed += OnAddBotPressed;
@@ -294,6 +298,7 @@ public static class LobbyBotController
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 28),
+            TooltipText = zh ? "切换地图选路与共享事件投票策略：跟票（随你选）或 AI 自主投票" : "Toggle map & shared event voting: Follow your vote or let AI vote independently",
         };
         _voteToggleButton.Pressed += () =>
         {
@@ -307,13 +312,23 @@ public static class LobbyBotController
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 28),
+            TooltipText = zh ? "AI 出牌间隔（0.10s–2.50s）：左键变慢，右键变快" : "AI action delay (0.10s–2.50s): Left-click slower, Right-click faster",
         };
         HudTheme.ApplyToolbarButtonStyle(_speedToggleButton, style);
         _speedToggleButton.Pressed += () =>
         {
-            AiTeammateMod.Preferences.CycleSpeed();
+            AiTeammateMod.Preferences.StepSpeed(1);
             AiTeammateMod.SavePreferences();
             RefreshLobbyUi();
+        };
+        _speedToggleButton.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Right)
+            {
+                AiTeammateMod.Preferences.StepSpeed(-1);
+                AiTeammateMod.SavePreferences();
+                RefreshLobbyUi();
+            }
         };
         controlsRow.AddChild(_speedToggleButton);
 
@@ -371,25 +386,14 @@ public static class LobbyBotController
             int maxStdAsc = Math.Max(10, SaveManager.Instance.Progress.MaxMultiplayerAscension);
             int maxBlitzAsc = Math.Max(10, SaveManager.Instance.Progress.MaxBlitzAscension);
 
-            // Admit the in-process bot directly into StartRunLobby (exact vanilla steps from
-            // HandleClientLobbyJoinRequestMessage) so third-party remote-client handshake mods
-            // (such as RitsuLib NetChecksums) never drop the bot's join request and cause timeout.
-            if (!AdmitBotToStartLobby(lobby, host, botId, maxStdAsc, maxBlitzAsc))
+            // Admit the in-process bot directly into StartRunLobby with its chosen character & ready state
+            // set BEFORE PlayerConnected fires so NRemoteLobbyPlayer initializes at its true VBoxContainer
+            // position (never triggering SetCharacter shake at (0,0) before layout!).
+            if (!AdmitBotToStartLobby(lobby, host, botId, chosen, maxStdAsc, maxBlitzAsc))
             {
                 VirtualNetBridge.DisconnectBot(host, botId);
                 return;
             }
-
-            VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerChangedCharacterMessage
-            {
-                character = chosen,
-                isRotatingDread = false,
-            });
-
-            VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerSetReadyMessage
-            {
-                ready = true,
-            });
 
             BotCharacters[botId] = chosen;
             GD.Print($"[Sts2AiTeammate] Added {displayName} ({chosen.Id.Entry}) to lobby.");
@@ -491,8 +495,8 @@ public static class LobbyBotController
 
         if (_speedToggleButton != null)
         {
-            int ms = AiTeammateMod.Preferences.ActionDelayMs;
-            _speedToggleButton.Text = zh ? $"出牌: {ms}ms" : $"Pace: {ms}ms";
+            float sec = AiTeammateMod.Preferences.ActionDelaySeconds;
+            _speedToggleButton.Text = zh ? $"出牌: {sec:0.00}s" : $"Pace: {sec:0.00}s";
         }
 
         foreach (Node child in _botListBox.GetChildren())
@@ -533,6 +537,7 @@ public static class LobbyBotController
                 MaxLength = 24,
                 CustomMinimumSize = new Vector2(106, 26),
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                TooltipText = zh ? "自定义该 AI 队友的名称（回车或移出保存，留空恢复默认）" : "Custom name for this AI teammate (Enter/blur to save; blank for default)",
             };
             nameInput.AddThemeFontSizeOverride("font_size", 11);
             nameInput.AddThemeStyleboxOverride("normal", HudTheme.CreateInfoStyle(HudStyle.Spire, radius: 4, padX: 6, padY: 2));
@@ -549,6 +554,7 @@ public static class LobbyBotController
             var charDropdown = new OptionButton
             {
                 CustomMinimumSize = new Vector2(102, 26),
+                TooltipText = zh ? "选择该 AI 队友使用的角色" : "Choose this AI teammate's character",
             };
             int selectedIdx = 0;
             for (int c = 0; c < allChars.Count; c++)
@@ -579,6 +585,7 @@ public static class LobbyBotController
             {
                 Text = "×",
                 CustomMinimumSize = new Vector2(28, 26),
+                TooltipText = zh ? "从房间移除该 AI 队友" : "Remove this AI teammate from the lobby",
             };
             HudTheme.ApplyHeaderButtonStyle(rmBtn, HudStyle.Spire, fontSize: 12);
             rmBtn.Pressed += () => RemoveBot(botId);
@@ -592,6 +599,7 @@ public static class LobbyBotController
         StartRunLobby lobby,
         NetHostGameService host,
         ulong botId,
+        CharacterModel chosenCharacter,
         int maxStdAsc,
         int maxBlitzAsc)
     {
@@ -608,7 +616,17 @@ public static class LobbyBotController
             return false;
         }
 
+        // Apply chosen character and ready state BEFORE notifying UI so NRemoteLobbyPlayer initializes
+        // cleanly at its true VBoxContainer slot without pre-layout SetCharacter shake pinning it to (0,0).
         StartRunLobbyPlayer lobbyPlayer = added.Value;
+        lobbyPlayer.character = chosenCharacter;
+        lobbyPlayer.isReady = true;
+        int idx = lobby.Players.FindIndex(p => p.id == botId);
+        if (idx >= 0)
+        {
+            lobby.Players[idx] = lobbyPlayer;
+        }
+
         lobby.UpdateMaxSharedAscension(sync: true);
         host.SetPeerReadyForBroadcasting(botId);
 
@@ -623,8 +641,6 @@ public static class LobbyBotController
 
         lobby.RemoveConnectingPlayer(botId);
         lobby.LobbyListener?.PlayerConnected(lobbyPlayer);
-        // NRemoteLobbyPlayerContainer subscribes to StartRunLobby.PlayerConnected event, so invoke it
-        // so the bot's native portrait card and ready badge render immediately in the lobby UI.
         if (AccessTools.Field(typeof(StartRunLobby), nameof(StartRunLobby.PlayerConnected))?.GetValue(lobby)
             is Action<StartRunLobbyPlayer> connectedEvent)
         {
@@ -712,19 +728,19 @@ public static class LobbyBotController
         string effective = ResolveBotDisplayName(botId, charEntry, zh);
         VirtualNetBridge.SetDisplayName(botId, effective);
 
-        // Trigger a character refresh message so NRemoteLobbyPlayer re-reads PlatformUtil.GetPlayerNameRaw immediately.
-        if (_lobbyHost != null && BotCharacters.TryGetValue(botId, out CharacterModel? cm))
+        // Immediately update the live lobby nameplate label without triggering character-switch shake.
+        if (_activeScreen != null && GodotObject.IsInstanceValid(_activeScreen) && _activeScreen._remotePlayerContainer != null)
         {
-            try
+            var nodes = _activeScreen._remotePlayerContainer._nodes;
+            for (int i = 0; i < nodes.Count; i++)
             {
-                VirtualNetBridge.SendFromBot(_lobbyHost, botId, new LobbyPlayerChangedCharacterMessage
+                var node = nodes[i];
+                if (node != null && GodotObject.IsInstanceValid(node) && node._playerId == botId && node._nameplateLabel != null)
                 {
-                    character = cm,
-                    isRotatingDread = false,
-                });
-                VirtualNetBridge.SendFromBot(_lobbyHost, botId, new LobbyPlayerSetReadyMessage { ready = true });
+                    node._nameplateLabel.SetTextAutoSize(effective);
+                    break;
+                }
             }
-            catch { }
         }
     }
 

@@ -49,10 +49,14 @@ internal static class Program
     {
         var prefs = new TeammatePreferences();
         Assert(prefs.VotingMode == TeammateVotingMode.FollowHuman, "Default voting mode must be FollowHuman");
-        Assert(prefs.ActionDelayMs == 400, "Default action delay must be 400ms");
+        Assert(prefs.ActionDelayMs == 450, "Default action delay must match AutoPlay (450ms / 0.45s)");
 
         prefs.CycleVotingMode();
-        prefs.CycleSpeed();
+        prefs.StepSpeed(1);
+        Assert(prefs.ActionDelayMs == 800, "Left-click step +1 should move 0.45s -> 0.80s");
+        prefs.StepSpeed(-2);
+        Assert(prefs.ActionDelayMs == 250, "Right-click step -2 should move 0.80s -> 0.25s");
+        prefs.StepSpeed(2); // back to 800ms for persistence round-trip
         prefs.CycleCombatCoopMode();
         prefs.CycleOpacity();
         prefs.HudX = 42f;

@@ -27,7 +27,9 @@ public sealed class TeammateHudOverlay : IHostHudExtension
     }
 
     private VBoxContainer? _root;
+    private HSeparator? _separator;
     private Label? _sectionHeading;
+    private HBoxContainer? _toolbarRow;
     private PanelContainer? _alertPanel;
     private Label? _alertLabel;
     private VBoxContainer? _botsBox;
@@ -42,6 +44,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
 
     private HudStyle _hostStyle = HudStyle.Spire;
     private string _hostLang = "eng";
+    private bool _hostCompact;
     private bool _visible;
     private bool _registered;
 
@@ -70,16 +73,17 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         };
         _root.AddThemeConstantOverride("separation", 6);
 
-        _root.AddChild(new HSeparator());
+        _separator = new HSeparator();
+        _root.AddChild(_separator);
 
         _sectionHeading = new Label();
         _sectionHeading.AddThemeFontSizeOverride("font_size", 11);
         _root.AddChild(_sectionHeading);
 
-        // Controls row 1: Pause/Resume (F6) + Voting Mode toggle
-        var row1 = new HBoxContainer();
-        row1.AddThemeConstantOverride("separation", 6);
-        _root.AddChild(row1);
+        // Single compact toolbar row: Pause/Resume | Vote | Speed (L/R click) | Combat Co-op Mode
+        _toolbarRow = new HBoxContainer();
+        _toolbarRow.AddThemeConstantOverride("separation", 4);
+        _root.AddChild(_toolbarRow);
 
         _pauseBtn = new Button { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _pauseBtn.Pressed += () =>
@@ -89,7 +93,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             _lastRenderSignature = string.Empty;
             ApplyTheme();
         };
-        row1.AddChild(_pauseBtn);
+        _toolbarRow.AddChild(_pauseBtn);
 
         _voteBtn = new Button { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _voteBtn.Pressed += () =>
@@ -99,21 +103,25 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             _lastRenderSignature = string.Empty;
             ApplyTheme();
         };
-        row1.AddChild(_voteBtn);
-
-        // Controls row 2: Speed + Combat Cooperation Mode
-        var row2 = new HBoxContainer();
-        row2.AddThemeConstantOverride("separation", 6);
-        _root.AddChild(row2);
+        _toolbarRow.AddChild(_voteBtn);
 
         _speedBtn = new Button { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _speedBtn.Pressed += () =>
         {
-            AiTeammateMod.Preferences.CycleSpeed();
+            AiTeammateMod.Preferences.StepSpeed(1);
             AiTeammateMod.SavePreferences();
             _lastRenderSignature = string.Empty;
         };
-        row2.AddChild(_speedBtn);
+        _speedBtn.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Right)
+            {
+                AiTeammateMod.Preferences.StepSpeed(-1);
+                AiTeammateMod.SavePreferences();
+                _lastRenderSignature = string.Empty;
+            }
+        };
+        _toolbarRow.AddChild(_speedBtn);
 
         _coopBtn = new Button { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _coopBtn.Pressed += () =>
@@ -122,7 +130,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             AiTeammateMod.SavePreferences();
             _lastRenderSignature = string.Empty;
         };
-        row2.AddChild(_coopBtn);
+        _toolbarRow.AddChild(_coopBtn);
 
         _alertPanel = new PanelContainer { Visible = false };
         _alertLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -135,6 +143,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         _root.AddChild(_botsBox);
 
         _lastRenderSignature = string.Empty;
+        ApplyCompactLayout();
         ApplyTheme();
         return _root;
     }
@@ -145,6 +154,30 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         _hostLang = string.IsNullOrWhiteSpace(language) ? AiTeammateMod.GameLanguage : language;
         _lastRenderSignature = string.Empty;
         ApplyTheme();
+    }
+
+    public void OnHostCompactChanged(bool compact)
+    {
+        if (_hostCompact == compact)
+        {
+            return;
+        }
+        _hostCompact = compact;
+        _lastRenderSignature = string.Empty;
+        ApplyCompactLayout();
+    }
+
+    private void ApplyCompactLayout()
+    {
+        bool full = !_hostCompact;
+        if (_sectionHeading != null && GodotObject.IsInstanceValid(_sectionHeading))
+        {
+            _sectionHeading.Visible = full;
+        }
+        if (_toolbarRow != null && GodotObject.IsInstanceValid(_toolbarRow))
+        {
+            _toolbarRow.Visible = full;
+        }
     }
 
     public void SetVisible(bool visible)
@@ -193,41 +226,65 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             string modelTag = AiTeammateMod.ActiveModelName.Replace(".snm", "", StringComparison.OrdinalIgnoreCase);
             _sectionHeading.Text = zh
-                ? $"AI 队友 ({bots.Count}) · {modelTag} · 点牌/药水可指挥"
-                : $"AI TEAMMATES ({bots.Count}) · {modelTag} · Click to command";
+                ? $"AI 队友 ({bots.Count}) · {modelTag}"
+                : $"AI TEAMMATES ({bots.Count}) · {modelTag}";
         }
 
         if (_pauseBtn != null)
         {
             _pauseBtn.Text = prefs.Paused
-                ? (zh ? "▶ 继续 (F6)" : "▶ Resume (F6)")
-                : (zh ? "⏸ 暂停 (F6)" : "⏸ Pause (F6)");
+                ? (zh ? "▶ 继续" : "▶ Play")
+                : (zh ? "⏸ 暂停" : "⏸ Pause");
+            _pauseBtn.TooltipText = zh
+                ? "暂停或继续 AI 队友自动行动（快捷键 F6；暂停时仍可点击手牌/药水手动指挥）"
+                : "Pause or resume AI teammates (F6; manual card/potion commands still work while paused)";
         }
         if (_voteBtn != null)
         {
             bool follow = prefs.VotingMode == TeammateVotingMode.FollowHuman;
             _voteBtn.Text = zh
-                ? (follow ? "投票: 跟票" : "投票: AI 自主")
-                : (follow ? "Vote: Follow" : "Vote: AI Auto");
+                ? (follow ? "跟票" : "自主")
+                : (follow ? "Follow" : "AI Vote");
+            _voteBtn.TooltipText = zh
+                ? (follow ? "投票策略：跟票（地图与共享事件跟随你的选择，点击切换为 AI 自主投票）"
+                          : "投票策略：AI 自主（由模型独立投票，点击切换为跟随你的选择）")
+                : (follow ? "Voting: Follow your map & shared event votes (click to switch to AI Vote)"
+                          : "Voting: AI votes independently (click to switch to Follow)");
         }
         if (_speedBtn != null)
         {
-            _speedBtn.Text = zh ? $"出牌: {prefs.ActionDelayMs}ms" : $"Pace: {prefs.ActionDelayMs}ms";
+            float sec = prefs.ActionDelaySeconds;
+            _speedBtn.Text = $"{sec:0.00}s";
+            _speedBtn.TooltipText = zh
+                ? "AI 队友自动操作间隔（0.10s–2.50s）：左键变慢，右键变快"
+                : "AI teammate action delay (0.10s–2.50s): Left-click slower, Right-click faster";
         }
         if (_coopBtn != null)
         {
             _coopBtn.Text = prefs.CombatCoopMode switch
             {
-                TeammateCombatCoopMode.FreeConcurrent => zh ? "战斗: 并发" : "Play: Free",
-                TeammateCombatCoopMode.WaitHumanEndTurn => zh ? "战斗: 等结束" : "Play: Wait End",
-                TeammateCombatCoopMode.WaitHumanFirst => zh ? "战斗: 等我打完" : "Play: You 1st",
-                _ => "Play",
+                TeammateCombatCoopMode.FreeConcurrent => zh ? "并发" : "Free",
+                TeammateCombatCoopMode.WaitHumanEndTurn => zh ? "等结束" : "WaitEnd",
+                TeammateCombatCoopMode.WaitHumanFirst => zh ? "等打完" : "You 1st",
+                _ => "Free",
+            };
+            _coopBtn.TooltipText = prefs.CombatCoopMode switch
+            {
+                TeammateCombatCoopMode.FreeConcurrent => zh
+                    ? "战斗配合：并发出牌（AI 与你同时出牌，打完自动结束回合；点击切换）"
+                    : "Combat pacing: Free concurrent play (AI plays alongside you; click to cycle)",
+                TeammateCombatCoopMode.WaitHumanEndTurn => zh
+                    ? "战斗配合：等你结束回合（AI 自由出牌，但等你点结束回合后再结束自己的回合；点击切换）"
+                    : "Combat pacing: Wait End Turn (AI plays cards freely, holds End Turn until you end turn; click to cycle)",
+                _ => zh
+                    ? "战斗配合：等你先打完（AI 等你结束回合后再开始出牌；点击切换）"
+                    : "Combat pacing: You 1st (AI waits until you end turn before playing; click to cycle)",
             };
         }
 
         if (_alertPanel != null && _alertLabel != null)
         {
-            bool hasWarn = !string.IsNullOrWhiteSpace(warningBanner);
+            bool hasWarn = !_hostCompact && !string.IsNullOrWhiteSpace(warningBanner);
             _alertPanel.Visible = hasWarn;
             if (hasWarn)
             {
@@ -260,7 +317,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             return;
         }
 
-        bool expanded = !_collapsedBots.Contains(b.BotId);
+        bool expanded = !_hostCompact && !_collapsedBots.Contains(b.BotId);
         var container = new VBoxContainer();
         container.AddThemeConstantOverride("separation", 4);
 
@@ -276,6 +333,10 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             Text = expanded ? "▾" : "▸",
             CustomMinimumSize = new Vector2(20, 20),
+            TooltipText = zh
+                ? (_hostCompact ? "精简模式下仅显示折叠栏（退出精简模式可展开手牌与药水）" : "展开或折叠该 AI 队友的手牌与药水")
+                : (_hostCompact ? "Compact mode shows collapsed bars only (exit Compact to expand hand & potions)" : "Expand or collapse this AI teammate's hand & potions"),
+            Disabled = _hostCompact,
         };
         HudTheme.ApplyHeaderButtonStyle(toggleBtn, _hostStyle, fontSize: 10, padX: 2, padY: 0);
         ulong botId = b.BotId;
@@ -358,12 +419,22 @@ public sealed class TeammateHudOverlay : IHostHudExtension
                 for (int p = 0; p < b.Potions.Count; p++)
                 {
                     BotPotionView pot = b.Potions[p];
+                    string recPrefix = pot.IsRecommended ? "★ " : "";
+                    string recSuffix = pot.IsRecommended && pot.RecommendProb > 0f ? $" {MathF.Round(pot.RecommendProb * 100f):0}%" : "";
                     var potBtn = new Button
                     {
-                        Text = $"🧪 {pot.Title}",
+                        Text = $"{recPrefix}🧪 {pot.Title}{recSuffix}",
                         Disabled = !pot.Usable,
+                        TooltipText = BuildPotionTooltip(pot, zh),
                     };
-                    HudTheme.ApplyToggleStyle(potBtn, pot.Usable, _hostStyle);
+                    if (pot.IsRecommended && pot.Usable)
+                    {
+                        HudTheme.ApplyStepButtonStyle(potBtn, _hostStyle);
+                    }
+                    else
+                    {
+                        HudTheme.ApplyToggleStyle(potBtn, pot.Usable, _hostStyle);
+                    }
                     potBtn.AddThemeFontSizeOverride("font_size", 10);
                     potBtn.Pressed += () => OnPotionClicked(botId, pot);
                     potFlow.AddChild(potBtn);
@@ -381,12 +452,22 @@ public sealed class TeammateHudOverlay : IHostHudExtension
                 for (int c = 0; c < b.HandCards.Count; c++)
                 {
                     BotHandCardView card = b.HandCards[c];
+                    string recPrefix = card.IsRecommended ? "★ " : "";
+                    string recSuffix = card.IsRecommended && card.RecommendProb > 0f ? $" {MathF.Round(card.RecommendProb * 100f):0}%" : "";
                     var cardBtn = new Button
                     {
-                        Text = $"[{card.CostText}] {card.Title}",
+                        Text = $"{recPrefix}[{card.CostText}] {card.Title}{recSuffix}",
                         Disabled = !card.Playable,
+                        TooltipText = BuildCardTooltip(card, zh),
                     };
-                    HudTheme.ApplyToggleStyle(cardBtn, card.Playable, _hostStyle);
+                    if (card.IsRecommended && card.Playable)
+                    {
+                        HudTheme.ApplyStepButtonStyle(cardBtn, _hostStyle);
+                    }
+                    else
+                    {
+                        HudTheme.ApplyToggleStyle(cardBtn, card.Playable, _hostStyle);
+                    }
                     cardBtn.AddThemeFontSizeOverride("font_size", 10);
                     cardBtn.Pressed += () => OnCardClicked(botId, card);
                     handFlow.AddChild(cardBtn);
@@ -394,11 +475,26 @@ public sealed class TeammateHudOverlay : IHostHudExtension
 
                 if (!b.EndedTurn)
                 {
+                    string endPrefix = b.EndTurnRecommended ? "★ " : "";
+                    string endSuffix = b.EndTurnRecommended && b.EndTurnRecommendProb > 0f
+                        ? $" {MathF.Round(b.EndTurnRecommendProb * 100f):0}%"
+                        : "";
                     var endBtn = new Button
                     {
-                        Text = zh ? "结束回合" : "End Turn",
+                        Text = $"{endPrefix}{(zh ? "结束回合" : "End Turn")}{endSuffix}",
+                        TooltipText = b.EndTurnRecommended
+                            ? (zh ? $"AI 推荐结束回合（置信度 {MathF.Round(b.EndTurnRecommendProb * 100f):0}%）；点击立即指挥该队友结束回合"
+                                  : $"AI recommends End Turn ({MathF.Round(b.EndTurnRecommendProb * 100f):0}%); click to end this teammate's turn now")
+                            : (zh ? "立即指挥该 AI 队友结束本回合" : "Immediately command this AI teammate to end its turn"),
                     };
-                    HudTheme.ApplyStepButtonStyle(endBtn, _hostStyle);
+                    if (b.EndTurnRecommended)
+                    {
+                        HudTheme.ApplyStepButtonStyle(endBtn, _hostStyle);
+                    }
+                    else
+                    {
+                        HudTheme.ApplyToolbarButtonStyle(endBtn, _hostStyle);
+                    }
                     endBtn.AddThemeFontSizeOverride("font_size", 10);
                     endBtn.Pressed += () =>
                     {
@@ -538,7 +634,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
     private string ComputeRenderSignature(IReadOnlyList<BotStatusSnapshot> bots, string? warningBanner, TeammatePreferences prefs)
     {
         var sb = new StringBuilder(256);
-        sb.Append((int)_hostStyle).Append('|').Append(_hostLang).Append('|')
+        sb.Append((int)_hostStyle).Append('|').Append(_hostLang).Append('|').Append(_hostCompact).Append('|')
           .Append(prefs.Paused).Append('|').Append((int)prefs.VotingMode).Append('|')
           .Append(prefs.SpeedPresetIndex).Append('|').Append((int)prefs.CombatCoopMode).Append('|')
           .Append(warningBanner ?? "").Append('|');
@@ -553,21 +649,64 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             sb.Append(b.BotId).Append(':').Append(_collapsedBots.Contains(b.BotId)).Append(':')
               .Append(b.Name).Append(':').Append(b.Hp).Append('/').Append(b.MaxHp).Append('+')
               .Append(b.Block).Append('E').Append(b.Energy).Append('/').Append(b.MaxEnergy).Append(':')
-              .Append(b.InCombat).Append(':').Append(b.EndedTurn).Append(':').Append(b.StatusText).Append('#');
+              .Append(b.InCombat).Append(':').Append(b.EndedTurn).Append(':').Append(b.EndTurnRecommended).Append(':')
+              .Append(b.StatusText).Append('#');
             for (int c = 0; c < b.HandCards.Count; c++)
             {
                 BotHandCardView card = b.HandCards[c];
-                sb.Append(card.Title).Append(card.CostText).Append(card.Playable ? '1' : '0').Append(',');
+                sb.Append(card.Title).Append(card.CostText).Append(card.Playable ? '1' : '0')
+                  .Append(card.IsRecommended ? 'R' : 'n').Append((int)(card.RecommendProb * 100f)).Append(',');
             }
             sb.Append('P');
             for (int p = 0; p < b.Potions.Count; p++)
             {
                 BotPotionView pot = b.Potions[p];
-                sb.Append(pot.SlotIndex).Append(pot.Title).Append(pot.Usable ? '1' : '0').Append(',');
+                sb.Append(pot.SlotIndex).Append(pot.Title).Append(pot.Usable ? '1' : '0')
+                  .Append(pot.IsRecommended ? 'R' : 'n').Append((int)(pot.RecommendProb * 100f)).Append(',');
             }
             sb.Append(';');
         }
         return sb.ToString();
+    }
+
+    private static string BuildCardTooltip(BotHandCardView card, bool zh)
+    {
+        if (!card.Playable)
+        {
+            return zh ? $"[{card.CostText}] {card.Title}（当前无法打出）" : $"[{card.CostText}] {card.Title} (unplayable right now)";
+        }
+        if (card.IsRecommended)
+        {
+            string targetNote = string.IsNullOrWhiteSpace(card.RecommendTargetName)
+                ? ""
+                : (zh ? $" → {card.RecommendTargetName}" : $" -> {card.RecommendTargetName}");
+            return zh
+                ? $"★ AI 推荐打出（{MathF.Round(card.RecommendProb * 100f):0}%{targetNote}）；点击立即指挥 AI 打出"
+                : $"★ AI recommended ({MathF.Round(card.RecommendProb * 100f):0}%{targetNote}); click to command AI to play now";
+        }
+        return zh
+            ? (card.NeedsTarget ? $"点击后选择目标，指挥 AI 立即打出「{card.Title}」" : $"点击指挥 AI 立即打出「{card.Title}」")
+            : (card.NeedsTarget ? $"Click to choose target and command AI to play {card.Title}" : $"Click to command AI to play {card.Title}");
+    }
+
+    private static string BuildPotionTooltip(BotPotionView pot, bool zh)
+    {
+        if (!pot.Usable)
+        {
+            return zh ? $"{pot.Title}（当前不可使用）" : $"{pot.Title} (not usable right now)";
+        }
+        if (pot.IsRecommended)
+        {
+            string targetNote = string.IsNullOrWhiteSpace(pot.RecommendTargetName)
+                ? ""
+                : (zh ? $" → {pot.RecommendTargetName}" : $" -> {pot.RecommendTargetName}");
+            return zh
+                ? $"★ AI 推荐使用（{MathF.Round(pot.RecommendProb * 100f):0}%{targetNote}）；点击立即指挥 AI 使用"
+                : $"★ AI recommended ({MathF.Round(pot.RecommendProb * 100f):0}%{targetNote}); click to command AI to use now";
+        }
+        return zh
+            ? (pot.NeedsTarget ? $"点击后选择目标，指挥 AI 立即使用「{pot.Title}」" : $"点击指挥 AI 立即使用「{pot.Title}」")
+            : (pot.NeedsTarget ? $"Click to choose target and command AI to use {pot.Title}" : $"Click to command AI to use {pot.Title}");
     }
 
     private void ApplyTheme()
