@@ -102,7 +102,6 @@ public sealed class TeammateStrings
     public string TipCoopTogether => Get("tip_coop_together");
     public string TipCoopYouFirst => Get("tip_coop_you_first");
     public string TipToggleExpand => Get("tip_toggle_expand");
-    public string TipToggleCompact => Get("tip_toggle_compact");
     public string BtnEndTurn => Get("btn_end_turn");
     public string TipEndTurn => Get("tip_end_turn");
     public string TipEndTurnRec(int pct) => Format("tip_end_turn_rec", pct);

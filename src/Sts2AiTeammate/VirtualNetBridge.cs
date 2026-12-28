@@ -123,11 +123,27 @@ public static class VirtualNetBridge
         _activeHost = host;
     }
 
+    public static void UnbindHost()
+    {
+        _activeHost = null;
+    }
+
     public static void ClearBots()
     {
         lock (SyncLock)
         {
             ActiveBotNames.Clear();
+        }
+    }
+
+    public static void ResetSession()
+    {
+        ClearBots();
+        UnbindHost();
+        if (_hookedQueues != null)
+        {
+            _hookedQueues.ActionEnqueued -= OnActionEnqueued;
+            _hookedQueues = null;
         }
     }
 
@@ -275,13 +291,12 @@ public static class VirtualNetBridge
     /// </summary>
     private static void CombatStateStartSyncPostfix(CombatStateSynchronizer __instance)
     {
-        if (!HasActiveBots)
+        if (!HasActiveBots || __instance._netService is not NetHostGameService host)
         {
             return;
         }
-        NetHostGameService? host = __instance._netService as NetHostGameService ?? _activeHost;
         RunState? run = __instance._runState;
-        if (host == null || run == null)
+        if (run == null)
         {
             return;
         }
@@ -323,14 +338,13 @@ public static class VirtualNetBridge
     /// </summary>
     private static void RewardsBeforeLeavingRoomPostfix(RewardsSetSynchronizer __instance)
     {
-        if (!HasActiveBots)
+        if (!HasActiveBots || __instance._netService is not NetHostGameService host)
         {
             return;
         }
-        NetHostGameService? host = __instance._netService as NetHostGameService ?? _activeHost;
         RunManager? rm = RunManager.Instance;
         RunState? run = rm?.DebugOnlyGetState();
-        if (host == null || rm == null || run == null)
+        if (rm == null || run == null)
         {
             return;
         }
@@ -368,14 +382,13 @@ public static class VirtualNetBridge
     /// </summary>
     private static void RestBeforeLocalExitedPostfix(RestSiteSynchronizer __instance)
     {
-        if (!HasActiveBots)
+        if (!HasActiveBots || __instance._netService is not NetHostGameService host)
         {
             return;
         }
-        NetHostGameService? host = __instance._netService as NetHostGameService ?? _activeHost;
         RunManager? rm = RunManager.Instance;
         RunState? run = rm?.DebugOnlyGetState();
-        if (host == null || rm == null || run == null)
+        if (rm == null || run == null)
         {
             return;
         }
@@ -402,14 +415,13 @@ public static class VirtualNetBridge
     /// </summary>
     private static void MerchantBeforeLocalExitedPostfix(MerchantSynchronizer __instance)
     {
-        if (!HasActiveBots)
+        if (!HasActiveBots || __instance._netService is not NetHostGameService host)
         {
             return;
         }
-        NetHostGameService? host = __instance._netService as NetHostGameService ?? _activeHost;
         RunManager? rm = RunManager.Instance;
         RunState? run = rm?.DebugOnlyGetState();
-        if (host == null || rm == null || run == null)
+        if (rm == null || run == null)
         {
             return;
         }
@@ -446,8 +458,7 @@ public static class VirtualNetBridge
         }
         RunManager? rm = RunManager.Instance;
         RunState? run = rm?.DebugOnlyGetState();
-        NetHostGameService? host = rm?.NetService as NetHostGameService ?? _activeHost;
-        if (rm == null || run == null || host == null)
+        if (rm == null || run == null || rm.NetService is not NetHostGameService host)
         {
             return;
         }

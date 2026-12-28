@@ -58,6 +58,11 @@ public static class RemoteChoiceRouter
     public static void ResetForRun()
     {
         PendingQueue.Clear();
+        ResetForRoom();
+    }
+
+    public static void ResetForRoom()
+    {
         ActiveBotCardRewards.Clear();
         CachedAlternatives.Clear();
         PlannedMendTargets.Clear();
@@ -66,6 +71,16 @@ public static class RemoteChoiceRouter
     public static void NoteActiveCardReward(ulong botId, CardReward reward)
     {
         ActiveBotCardRewards[botId] = reward;
+    }
+
+    public static void ClearActiveCardReward(ulong botId, CardReward? expected = null)
+    {
+        if (ActiveBotCardRewards.TryGetValue(botId, out CardReward? current)
+            && (expected == null || ReferenceEquals(current, expected)))
+        {
+            ActiveBotCardRewards.Remove(botId);
+            CachedAlternatives.Remove(current);
+        }
     }
 
     public static void NotePlannedMendTarget(ulong botId, Player target)
@@ -140,9 +155,11 @@ public static class RemoteChoiceRouter
         return top != null && ReferenceEquals(top.Player, player) ? top : null;
     }
 
+    private static bool IsLocalHostRun() => RunManager.Instance?.NetService is NetHostGameService;
+
     private static void WaitForRemoteChoicePrefix(Player player, uint choiceId)
     {
-        if (!AiBotIds.IsBotId(player.NetId))
+        if (!AiBotIds.IsBotId(player.NetId) || !IsLocalHostRun())
         {
             return;
         }
@@ -181,8 +198,7 @@ public static class RemoteChoiceRouter
             return;
         }
         RunManager? rm = RunManager.Instance;
-        NetHostGameService? host = rm?.NetService as NetHostGameService ?? VirtualNetBridge.ActiveHost;
-        if (rm == null || host == null)
+        if (rm == null || rm.NetService is not NetHostGameService host)
         {
             return;
         }
@@ -224,8 +240,7 @@ public static class RemoteChoiceRouter
             return;
         }
         RunManager? rm = RunManager.Instance;
-        NetHostGameService? host = rm?.NetService as NetHostGameService ?? VirtualNetBridge.ActiveHost;
-        if (rm == null || host == null)
+        if (rm == null || rm.NetService is not NetHostGameService host)
         {
             return;
         }
@@ -251,7 +266,7 @@ public static class RemoteChoiceRouter
 
     private static void AlternativesGeneratedPostfix(CardReward cardReward, IReadOnlyList<CardRewardAlternative> __result)
     {
-        if (cardReward?.Player != null && AiBotIds.IsBotId(cardReward.Player.NetId))
+        if (cardReward?.Player != null && AiBotIds.IsBotId(cardReward.Player.NetId) && IsLocalHostRun())
         {
             CachedAlternatives[cardReward] = __result;
             ActiveBotCardRewards[cardReward.Player.NetId] = cardReward;

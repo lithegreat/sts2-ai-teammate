@@ -27,7 +27,6 @@
   "btn_coop_you_first": "Você 1º",
   "tip_coop_you_first": "Combate · Você primeiro: a IA não joga nenhuma carta até você clicar em Encerrar turno, e só então joga o turno dela. Clique para alternar.",
   "tip_toggle_expand": "Expandir ou recolher a mão e poções deste aliado IA",
-  "tip_toggle_compact": "O modo compacto exibe apenas barras recolhidas (saia do modo compacto para ver mão e poções)",
   "btn_end_turn": "Fim turno",
   "tip_end_turn": "Comandar imediatamente este aliado IA a encerrar o turno",
   "tip_end_turn_rec": "★ A IA recomenda Fim de turno ({0}%); clique para encerrar agora",

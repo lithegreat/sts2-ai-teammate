@@ -27,7 +27,6 @@
   "btn_coop_you_first": "Du 1.",
   "tip_coop_you_first": "Kampf · Du zuerst: Die KI hält alle Karten zurück, bis du 'Zug beenden' klickst, und spielt dann ihren Zug. Klick zum Wechseln.",
   "tip_toggle_expand": "Handkarten & Tränke dieses KI-Teamkollegen ein-/ausklappen",
-  "tip_toggle_compact": "Kompaktmodus zeigt nur eingeklappte Zeilen (Kompaktmodus verlassen für Hand & Tränke)",
   "btn_end_turn": "Zug beenden",
   "tip_end_turn": "Diesem KI-Teamkollegen sofort Zug beenden befehlen",
   "tip_end_turn_rec": "★ KI empfiehlt Zug beenden ({0}%); Klick beendet den Zug sofort",

@@ -27,7 +27,6 @@
   "btn_coop_you_first": "我先出",
   "tip_coop_you_first": "战斗配合 · 我先出牌：AI 先不出牌，等你打完并点「结束回合」后，AI 再开始出牌。点击切换。",
   "tip_toggle_expand": "展开或折叠该 AI 队友的手牌与药水",
-  "tip_toggle_compact": "精简模式下仅显示折叠栏（退出精简模式可展开手牌与药水）",
   "btn_end_turn": "结束回合",
   "tip_end_turn": "立即指挥该 AI 队友结束本回合",
   "tip_end_turn_rec": "★ AI 推荐结束回合（置信度 {0}%）；点击立即指挥该队友结束回合",

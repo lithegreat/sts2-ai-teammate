@@ -37,7 +37,10 @@ public static class AiTeammateMod
 
     private static readonly Dictionary<string, SpireNetModel> ModelCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Task<SpireNetModel>> ModelLoads = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, long> FailedModelRetryAfterMs = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SaveLoadGuard SaveLoadTracker = new();
+
+    private const long FailedModelRetryBackoffMs = 5000;
 
     private static SpireNetModel? _activeModel;
     private static string _activeModelKey = string.Empty;
@@ -45,6 +48,7 @@ public static class AiTeammateMod
     private static string _loadError = string.Empty;
 
     private static bool _prevF6;
+    private static bool _wasInHostRun;
     private static long _lastHudRefreshMs;
 
     public static TeammatePreferences Preferences { get; private set; } = new();
@@ -143,7 +147,7 @@ public static class AiTeammateMod
         SpireAdvisor.SpireObsBridge.EnsureObsHooksInstalled("sts2rl.spireobs.capture");
 
         int catalogHash = -1799481386;
-        if (TryEnsureCoopModel(playerCount: 2, wait: true) && _activeModel != null)
+        if (TryEnsureCoopModel(playerCount: 2, nowMs: 0, wait: true) && _activeModel != null)
         {
             catalogHash = _activeModel.CatalogHash;
         }
@@ -204,7 +208,7 @@ public static class AiTeammateMod
         return false;
     }
 
-    private static bool TryEnsureCoopModel(int playerCount, bool wait = false)
+    private static bool TryEnsureCoopModel(int playerCount, long nowMs, bool wait = false)
     {
         if (!TryResolveModelSource(playerCount, out ModStorage? sourceStorage, out bool fromUserData, out string? relPath, out string displayName)
             || sourceStorage == null
@@ -220,6 +224,11 @@ public static class AiTeammateMod
             return true;
         }
 
+        if (!wait && FailedModelRetryAfterMs.TryGetValue(cacheKey, out long retryAfter) && nowMs < retryAfter)
+        {
+            return false;
+        }
+
         if (!ModelCache.TryGetValue(cacheKey, out SpireNetModel? model))
         {
             if (!ModelLoads.TryGetValue(cacheKey, out Task<SpireNetModel>? task))
@@ -228,6 +237,7 @@ public static class AiTeammateMod
                 if (bytes == null || bytes.Length == 0)
                 {
                     _loadError = $"Failed to read {relPath} from {sourceStorage.ModId}";
+                    FailedModelRetryAfterMs[cacheKey] = nowMs + FailedModelRetryBackoffMs;
                     return false;
                 }
                 task = Task.Run(() => SpireNetModel.LoadFromBytes(bytes));
@@ -239,16 +249,25 @@ public static class AiTeammateMod
                 {
                     return false;
                 }
-                task.Wait();
+                try
+                {
+                    task.Wait();
+                }
+                catch
+                {
+                    // Handled uniformly below via task.IsFaulted without aborting Init().
+                }
             }
             ModelLoads.Remove(cacheKey);
-            if (task.IsFaulted)
+            if (task.IsFaulted || task.IsCanceled)
             {
-                _loadError = $"Model load error: {task.Exception?.GetBaseException().Message}";
+                _loadError = $"Model load error: {task.Exception?.GetBaseException().Message ?? "canceled"}";
+                FailedModelRetryAfterMs[cacheKey] = nowMs + FailedModelRetryBackoffMs;
                 GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
                 return false;
             }
             model = task.Result;
+            FailedModelRetryAfterMs.Remove(cacheKey);
             ModelCache[cacheKey] = model;
         }
 
@@ -319,8 +338,17 @@ public static class AiTeammateMod
         {
             _hud?.SetVisible(false);
             SaveLoadTracker.OnExitedRun(nowMs);
+            if (_wasInHostRun)
+            {
+                _wasInHostRun = false;
+                VirtualNetBridge.ResetSession();
+                RemoteChoiceRouter.ResetForRun();
+                _driver?.ResetForNewRun(null);
+            }
             return;
         }
+
+        _wasInHostRun = true;
 
         // Check if this run actually has any virtual AI teammates, and ensure VirtualNetBridge
         // keeps every bot registered across normal Load Game and QuickSL reloads.
@@ -372,7 +400,7 @@ public static class AiTeammateMod
             SaveLoadTracker.SyncSnapshot(snap);
         }
 
-        if (!TryEnsureCoopModel(run.Players.Count, wait: false) || _activeModel == null || _driver == null)
+        if (!TryEnsureCoopModel(run.Players.Count, nowMs, wait: false) || _activeModel == null || _driver == null)
         {
             RefreshHudThrottled(run, nowMs, string.IsNullOrEmpty(_loadError) ? "Loading COOP.snm..." : _loadError);
             return;

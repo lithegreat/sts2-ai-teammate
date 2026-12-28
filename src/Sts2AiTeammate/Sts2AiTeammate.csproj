@@ -9,9 +9,11 @@
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <CoreDir>$(MSBuildThisFileDirectory)..\..\third_party\sts2-ai-core\</CoreDir>
-    <!-- Auto-detect game data directory from local runtime/, STS2_GAME_DIR, or sibling sts2-ai checkout. -->
+    <!-- Auto-detect game data directory from local runtime/, STS2_GAME_DIR, or sibling sts2-ai / ss_ai checkout. -->
     <GameDataDir Condition="'$(GameDataDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\runtime\game\data_sts2_windows_x86_64\sts2.dll')">$(MSBuildThisFileDirectory)..\..\runtime\game\data_sts2_windows_x86_64\</GameDataDir>
     <GameDataDir Condition="'$(GameDataDir)' == '' and '$(STS2_GAME_DIR)' != '' and Exists('$(STS2_GAME_DIR)\data_sts2_windows_x86_64\sts2.dll')">$(STS2_GAME_DIR)\data_sts2_windows_x86_64\</GameDataDir>
+    <GameDataDir Condition="'$(GameDataDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\..\sts2-ai\runtime\game\data_sts2_windows_x86_64\sts2.dll')">$(MSBuildThisFileDirectory)..\..\..\sts2-ai\runtime\game\data_sts2_windows_x86_64\</GameDataDir>
+    <GameDataDir Condition="'$(GameDataDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\..\ss_ai\runtime\game\data_sts2_windows_x86_64\sts2.dll')">$(MSBuildThisFileDirectory)..\..\..\ss_ai\runtime\game\data_sts2_windows_x86_64\</GameDataDir>
     <GameDataDir Condition="'$(GameDataDir)' == ''">$(MSBuildThisFileDirectory)..\..\runtime\game\data_sts2_windows_x86_64\</GameDataDir>
     <!-- Reference-only publicized sts2.dll (unmodified sts2.dll loads at runtime). -->
     <SpirePublicizedDir Condition="'$(SpirePublicizedDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\runtime\publicized\sts2.dll')">$(MSBuildThisFileDirectory)..\..\runtime\publicized\</SpirePublicizedDir>

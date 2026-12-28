@@ -12,7 +12,7 @@ namespace Sts2AiTeammate;
 /// <summary>
 /// Embedded AI Teammates section mounted directly inside Sts2AiAutoPlay's unified AiModOverlay via
 /// <see cref="HudExtensionRegistry"/> — zero duplicate floating window, drag handle, or ribbon header.
-/// Shows each AI teammate's HP, Energy, Block, live Hand cards, Potions, and allows direct manual
+/// Shows each AI teammate's name, live status, Hand cards, and Potions, and allows direct manual
 /// commanding (click card/potion -> inline target picker if needed -> instant execution, plus End Turn).
 /// </summary>
 public sealed class TeammateHudOverlay : IHostHudExtension

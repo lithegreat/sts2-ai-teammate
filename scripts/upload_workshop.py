@@ -156,7 +156,11 @@ def versioned_change_note(version: str, note: str) -> str:
 
 def upload_workshop(uploader: Path, workspace: Path) -> None:
     if not IS_WSL:
-        run([uploader, "upload", "-w", workspace])
+        try:
+            run([uploader, "upload", "-w", workspace])
+        finally:
+            if (workspace / "mod_id.txt").is_file():
+                shutil.copyfile(workspace / "mod_id.txt", WORKSHOP_SRC / "mod_id.txt")
         return
     with windows_stage() as stage:
         (stage / "uploader").mkdir()
@@ -260,7 +264,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"[DRY-RUN] Would upload {ws_dir} (version={version}, visibility={visibility})")
         i18n_proj = find_i18n_project(args.i18n_project)
         if not args.no_i18n and i18n_proj:
-            sync_i18n(i18n_proj, version, ws_dir / "mod_id.txt", change_note=args.change_note, dry_run=True)
+            mod_id_file = (ws_dir / "mod_id.txt") if (ws_dir / "mod_id.txt").is_file() else (WORKSHOP_SRC / "mod_id.txt")
+            sync_i18n(i18n_proj, version, mod_id_file, change_note=args.change_note, dry_run=True)
         return
 
     if not (IS_WINDOWS or IS_WSL):

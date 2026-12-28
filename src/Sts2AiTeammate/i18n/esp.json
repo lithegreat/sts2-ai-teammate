@@ -27,7 +27,6 @@
   "btn_coop_you_first": "Tú 1.º",
   "tip_coop_you_first": "Combate · Tú primero: la IA no juega ninguna carta hasta que termines y pulses Fin de turno; luego juega su turno. Clic para cambiar.",
   "tip_toggle_expand": "Desplegar o contraer mano y pociones de este compañero IA",
-  "tip_toggle_compact": "El modo compacto solo muestra barras contraídas (sal del modo compacto para ver mano y pociones)",
   "btn_end_turn": "Fin turno",
   "tip_end_turn": "Ordenar de inmediato a este compañero IA terminar su turno",
   "tip_end_turn_rec": "★ La IA recomienda terminar turno ({0}%); clic para terminar su turno ahora",

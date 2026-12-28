@@ -27,7 +27,6 @@
   "btn_coop_you_first": "내가먼저",
   "tip_coop_you_first": "전투 협동 · 내가 먼저: 당신이 턴을 마치고 '턴 종료'를 누를 때까지 AI가 카드를 내지 않고 기다린 뒤 행동합니다. 클릭하여 전환.",
   "tip_toggle_expand": "이 AI 동료의 손패와 포션 펼치기/접기",
-  "tip_toggle_compact": "간소화 모드에서는 접힌 상태 바만 표시됩니다 (간소화 해제 시 손패/포션 표시)",
   "btn_end_turn": "턴 종료",
   "tip_end_turn": "이 AI 동료에게 즉시 턴 종료 지시",
   "tip_end_turn_rec": "★ AI 추천: 턴 종료 ({0}%); 클릭하여 즉시 턴 종료 지시",

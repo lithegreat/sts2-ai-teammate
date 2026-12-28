@@ -27,7 +27,6 @@
   "btn_coop_you_first": "You 1st",
   "tip_coop_you_first": "Combat pacing · You Go First: AI holds all cards until you finish and click End Turn, then plays out its turn. Click to switch.",
   "tip_toggle_expand": "Expand or collapse this AI teammate's hand & potions",
-  "tip_toggle_compact": "Compact mode shows collapsed bars only (exit Compact to expand hand & potions)",
   "btn_end_turn": "End Turn",
   "tip_end_turn": "Immediately command this AI teammate to end its turn",
   "tip_end_turn_rec": "★ AI recommends End Turn ({0}%); click to end this teammate's turn now",

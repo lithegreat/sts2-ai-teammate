@@ -49,6 +49,7 @@ public static class TeammateDecisionLogic
         float bestLogit = float.NegativeInfinity;
         int fallbackIdx = -1;
         float fallbackLogit = float.NegativeInfinity;
+        bool deferredEndTurn = false;
 
         int limit = Math.Min(actions.Count, logits.Length);
         for (int i = 0; i < limit; i++)
@@ -60,6 +61,7 @@ public static class TeammateDecisionLogic
             }
             if (isCombat && c.IsEndTurn && !humanReadyToEndTurn)
             {
+                deferredEndTurn = true;
                 continue;
             }
 
@@ -90,6 +92,12 @@ public static class TeammateDecisionLogic
         if (bestIdx >= 0)
         {
             return bestIdx;
+        }
+
+        // Never violate bans (e.g. pointless potion discard) just because EndTurn is held for human players.
+        if (deferredEndTurn)
+        {
+            return -1;
         }
 
         return fallbackIdx;
@@ -166,13 +174,24 @@ public static class TeammateDecisionLogic
     }
 
     /// <summary>
-    /// Computes treasure-relic indices an AI bot should avoid so it never contests the human player's
-    /// chosen relic (and avoids colliding with earlier AI bots' votes whenever uncontested relics exist).
+    /// Computes treasure-relic indices an AI bot should avoid so it never contests human players'
+    /// chosen relics (and avoids colliding with earlier AI bots' votes whenever uncontested relics exist).
     /// Always leaves at least one unbanned relic index when <paramref name="relicCount"/> &gt; 0.
     /// </summary>
     public static List<int> BuildTreasureRelicBans(
         int relicCount,
         int humanVotedRelicIndex,
+        IReadOnlyCollection<int>? otherBotVotedIndices = null)
+    {
+        return BuildTreasureRelicBans(
+            relicCount,
+            humanVotedRelicIndex >= 0 ? new[] { humanVotedRelicIndex } : null,
+            otherBotVotedIndices);
+    }
+
+    public static List<int> BuildTreasureRelicBans(
+        int relicCount,
+        IReadOnlyCollection<int>? humanVotedRelicIndices,
         IReadOnlyCollection<int>? otherBotVotedIndices = null)
     {
         var bans = new List<int>(4);
@@ -181,9 +200,19 @@ public static class TeammateDecisionLogic
             return bans;
         }
 
-        if (humanVotedRelicIndex >= 0 && humanVotedRelicIndex < relicCount)
+        if (humanVotedRelicIndices != null)
         {
-            bans.Add(humanVotedRelicIndex);
+            foreach (int idx in humanVotedRelicIndices)
+            {
+                if (bans.Count >= relicCount - 1)
+                {
+                    break;
+                }
+                if (idx >= 0 && idx < relicCount && !bans.Contains(idx))
+                {
+                    bans.Add(idx);
+                }
+            }
         }
 
         if (otherBotVotedIndices != null)

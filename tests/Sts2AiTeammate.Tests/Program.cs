@@ -44,8 +44,6 @@ internal static class Program
         ulong bot3 = AiBotIds.ForSlot(3);
         Assert(AiBotIds.IsBotId(bot1) && AiBotIds.SlotNumber(bot1) == 1, "Bot 1 slot round-trip");
         Assert(AiBotIds.IsBotId(bot3) && AiBotIds.SlotNumber(bot3) == 3, "Bot 3 slot round-trip");
-        Assert(AiBotIds.FormatName(bot1, "铁甲战士", chinese: true) == "AI 队友 1 (铁甲战士)", "Chinese display name");
-        Assert(AiBotIds.FormatName(bot1, "Ironclad", chinese: false) == "AI Bot 1 (Ironclad)", "English display name");
     }
 
     private static void TestPreferencesSerialization()
@@ -61,20 +59,15 @@ internal static class Program
         Assert(prefs.ActionDelayMs == 250, "Right-click step -2 should move 0.80s -> 0.25s");
         prefs.StepSpeed(2); // back to 800ms for persistence round-trip
         prefs.CycleCombatCoopMode();
-        prefs.CycleOpacity();
-        prefs.HudX = 42f;
-        prefs.HudY = 88f;
 
         string json = prefs.ToJson();
         TeammatePreferences loaded = TeammatePreferences.FromJson(json);
         Assert(loaded.VotingMode == TeammateVotingMode.AiIndependent, "Voting mode round-trip");
         Assert(loaded.ActionDelayMs == 800, "Speed cycle round-trip");
         Assert(loaded.CombatCoopMode == TeammateCombatCoopMode.PlayerFirst, "Combat coop mode round-trip");
-        Assert(loaded.OpacityPresetIndex == 1, "Opacity preset round-trip");
-        Assert(MathF.Abs(loaded.HudX - 42f) < 1e-3f && MathF.Abs(loaded.HudY - 88f) < 1e-3f, "HUD position round-trip");
 
-        // Legacy preferences JSON with CombatCoopMode=0 (removed FreeConcurrent) must migrate cleanly to PlayTogether.
-        TeammatePreferences migrated = TeammatePreferences.FromJson("{\"CombatCoopMode\":0}");
+        // Legacy preferences JSON with removed FreeConcurrent(0) and floating-HUD fields must migrate cleanly.
+        TeammatePreferences migrated = TeammatePreferences.FromJson("{\"CombatCoopMode\":0,\"OpacityPresetIndex\":2,\"HudCollapsed\":true,\"HudX\":42,\"HudY\":88}");
         Assert(migrated.CombatCoopMode == TeammateCombatCoopMode.PlayTogether, "Legacy FreeConcurrent(0) must migrate to PlayTogether");
     }
 
@@ -134,6 +127,12 @@ internal static class Program
             new[] { 5.0f }, onlyEnd, botSeat: 1, isCombat: true, humanReadyToEndTurn: true,
             TeammateCombatCoopMode.PlayTogether);
         Assert(allowEndAfterHuman == 0, "PlayTogether must allow EndTurn once human ended turn");
+
+        // PlayTogether with only a banned action (e.g. DiscardPotion) + held EndTurn must wait (-1), never violate ban.
+        int deferBannedInsteadOfFallback = TeammateDecisionLogic.SelectBestBotAction(
+            new[] { 2.0f, 5.0f }, actions, botSeat: 1, isCombat: true, humanReadyToEndTurn: false,
+            TeammateCombatCoopMode.PlayTogether, bannedIndices: new[] { 0 });
+        Assert(deferBannedInsteadOfFallback == -1, $"PlayTogether must not violate ban when EndTurn is held; got {deferBannedInsteadOfFallback}");
     }
 
     private static void TestTeamVotingResolution()
@@ -200,6 +199,22 @@ internal static class Program
         // Edge case: 1 relic -> cannot ban the only relic.
         List<int> bans1 = TeammateDecisionLogic.BuildTreasureRelicBans(1, humanVotedRelicIndex: 0);
         Assert(bans1.Count == 0, "Single-relic chest should produce zero bans");
+
+        // Hybrid lobby (2 humans + 2 AI): prioritize avoiding BOTH human relics before avoiding earlier AI bot votes.
+        List<int> bansHybrid = TeammateDecisionLogic.BuildTreasureRelicBans(
+            relicCount: 4,
+            humanVotedRelicIndices: new[] { 0, 2 },
+            otherBotVotedIndices: new[] { 1 });
+        Assert(bansHybrid.Count == 3 && bansHybrid.Contains(0) && bansHybrid.Contains(2) && bansHybrid.Contains(1),
+            "Hybrid lobby bot must avoid both human relics and earlier bot relic");
+
+        // Hybrid lobby edge case: 3 relics, 2 humans picked #0 & #1, earlier bot picked #2 -> keep #2 unbanned.
+        List<int> bansHybridTight = TeammateDecisionLogic.BuildTreasureRelicBans(
+            relicCount: 3,
+            humanVotedRelicIndices: new[] { 0, 1 },
+            otherBotVotedIndices: new[] { 2 });
+        Assert(bansHybridTight.Count == 2 && bansHybridTight.Contains(0) && bansHybridTight.Contains(1) && !bansHybridTight.Contains(2),
+            "Hybrid lobby must prioritize all human picks while keeping at least one relic unbanned");
     }
 
     private static void TestAllTenLocalesComplete()

@@ -30,6 +30,7 @@ public static class LobbyBotController
     private static NCharacterSelectScreen? _activeScreen;
     private static StartRunLobby? _activeStartLobby;
     private static NetHostGameService? _lobbyHost;
+    private static NetHostGameService? _loadLobbyHost;
     private static int _maxPlayers = 4;
     private static PanelContainer? _lobbyPanel;
     private static VBoxContainer? _botListBox;
@@ -78,6 +79,12 @@ public static class LobbyBotController
             harmony.Patch(loadHostMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnLoadGameHostPostfix)));
         }
 
+        var loadClosedMethod = AccessTools.Method(typeof(NMultiplayerLoadGameScreen), nameof(NMultiplayerLoadGameScreen.OnSubmenuClosed));
+        if (loadClosedMethod != null)
+        {
+            harmony.Patch(loadClosedMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnLoadGameClosedPostfix)));
+        }
+
         GD.Print("[Sts2AiTeammate] LobbyBotController Harmony patches installed.");
     }
 
@@ -114,11 +121,36 @@ public static class LobbyBotController
         bool startingRun = _activeStartLobby?.IsAboutToBeginGame() == true;
         _activeScreen = null;
         _activeStartLobby = null;
+        _lobbyHost = null;
         if (!startingRun)
         {
             BotCharacters.Clear();
-            VirtualNetBridge.ClearBots();
+            VirtualNetBridge.ResetSession();
         }
+    }
+
+    private static void OnLoadGameClosedPostfix()
+    {
+        NetHostGameService? loadHost = _loadLobbyHost;
+        _loadLobbyHost = null;
+        if (loadHost == null)
+        {
+            return;
+        }
+        Callable.From(() =>
+        {
+            if (_activeStartLobby != null || _loadLobbyHost != null)
+            {
+                return;
+            }
+            bool runningWithThisHost = MegaCrit.Sts2.Core.Runs.RunManager.Instance is { IsInProgress: true } rm
+                && ReferenceEquals(rm.NetService, loadHost);
+            if (!runningWithThisHost && !loadHost.IsConnected)
+            {
+                BotCharacters.Clear();
+                VirtualNetBridge.ResetSession();
+            }
+        }).CallDeferred();
     }
 
     private static void OnLobbyMembershipChangedPostfix()
@@ -132,6 +164,7 @@ public static class LobbyBotController
         {
             return;
         }
+        _loadLobbyHost = host;
         VirtualNetBridge.BindHost(host);
         VirtualNetBridge.ClearBots();
         BotCharacters.Clear();

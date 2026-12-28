@@ -31,19 +31,4 @@ public static class AiBotIds
         }
         return (int)(botId - BaseId) + 1;
     }
-
-    public static string FormatName(ulong botId, string? characterShortName, bool chinese)
-    {
-        int slot = SlotNumber(botId);
-        if (slot < 1)
-        {
-            return chinese ? "AI 队友" : "AI Bot";
-        }
-        string prefix = chinese ? $"AI 队友 {slot}" : $"AI Bot {slot}";
-        if (string.IsNullOrWhiteSpace(characterShortName))
-        {
-            return prefix;
-        }
-        return $"{prefix} ({characterShortName})";
-    }
 }

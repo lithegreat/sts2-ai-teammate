@@ -27,7 +27,6 @@
   "btn_coop_you_first": "Vous 1er",
   "tip_coop_you_first": "Combat · Vous d'abord : l'IA ne joue aucune carte avant que vous ayez cliqué sur Fin du tour, puis joue son tour. Clic pour changer.",
   "tip_toggle_expand": "Déplier ou replier la main et les potions de ce coéquipier IA",
-  "tip_toggle_compact": "Le mode compact n'affiche que les barres repliées (quittez le mode compact pour voir main et potions)",
   "btn_end_turn": "Fin du tour",
   "tip_end_turn": "Ordonner immédiatement à ce coéquipier IA de terminer son tour",
   "tip_end_turn_rec": "★ L'IA recommande Fin du tour ({0} %) ; clic pour terminer son tour maintenant",

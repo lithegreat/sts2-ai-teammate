@@ -143,11 +143,11 @@ public sealed class RemoteSeatDriver
     private readonly HashSet<ulong> _shopLeftThisRoom = new();
     private readonly HashSet<ulong> _chestOpenedThisRoom = new();
     private readonly HashSet<ulong> _actChangeVotedThisRoom = new();
-    private readonly HashSet<CardReward> _skippedCardRewards = new();
+    private readonly HashSet<Reward> _skippedRewards = new();
     private readonly Queue<ManualBotCommand> _manualQueue = new();
     private readonly Dictionary<ulong, CachedBotRecommendation> _recCache = new();
     private readonly Dictionary<ulong, CoopYieldGuard> _botYieldGuards = new();
-    private readonly SpireNetCycleGuard _cycleGuard = new();
+    private readonly Dictionary<ulong, SpireNetCycleGuard> _botCycleGuards = new();
 
     private RunState? _run;
     private RunContext? _runContext;
@@ -203,11 +203,11 @@ public sealed class RemoteSeatDriver
         _shopLeftThisRoom.Clear();
         _chestOpenedThisRoom.Clear();
         _actChangeVotedThisRoom.Clear();
-        _skippedCardRewards.Clear();
+        _skippedRewards.Clear();
         _manualQueue.Clear();
         _recCache.Clear();
         _botYieldGuards.Clear();
-        _cycleGuard.Reset();
+        _botCycleGuards.Clear();
         RemoteChoiceRouter.ResetForRun();
         SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
     }
@@ -337,7 +337,7 @@ public sealed class RemoteSeatDriver
         SpireNetModel model,
         BotStatusSnapshot snap)
     {
-        string key = BuildCombatRecommendKey(cs, bot, snap);
+        string key = BuildCombatRecommendKey(cm, run, cs, bot, snap);
         if (!_recCache.TryGetValue(bot.NetId, out CachedBotRecommendation? rec) || !string.Equals(rec.StateKey, key, StringComparison.Ordinal))
         {
             rec = ComputeCombatRecommendation(cm, rm, run, bot, seat, model, key);
@@ -383,12 +383,14 @@ public sealed class RemoteSeatDriver
         }
     }
 
-    private static string BuildCombatRecommendKey(CombatState cs, Player bot, BotStatusSnapshot snap)
+    private static string BuildCombatRecommendKey(CombatManager cm, RunState run, CombatState cs, Player bot, BotStatusSnapshot snap)
     {
-        var sb = new System.Text.StringBuilder(128);
+        var sb = new System.Text.StringBuilder(256);
         sb.Append(cs.RoundNumber).Append('|').Append(bot.NetId).Append('|')
           .Append(snap.Hp).Append('/').Append(snap.Block).Append('|')
           .Append(snap.Energy).Append('|');
+        AppendCreaturePowers(sb, bot.Creature);
+        sb.Append('|');
         for (int i = 0; i < snap.HandCards.Count; i++)
         {
             sb.Append(snap.HandCards[i].Card.Id.Entry).Append(snap.HandCards[i].CostText).Append(snap.HandCards[i].Playable ? '1' : '0').Append(',');
@@ -399,11 +401,39 @@ public sealed class RemoteSeatDriver
             sb.Append(snap.Potions[i].SlotIndex).Append(snap.Potions[i].Potion.Id.Entry).Append(snap.Potions[i].Usable ? '1' : '0').Append(',');
         }
         sb.Append('|');
+        IReadOnlyList<Player> players = run.Players;
+        for (int i = 0; i < players.Count; i++)
+        {
+            Player ally = players[i];
+            if (ally.NetId == bot.NetId)
+            {
+                continue;
+            }
+            PlayerCombatState? apcs = ally.PlayerCombatState;
+            sb.Append(ally.Creature.CurrentHp).Append('/').Append(ally.Creature.Block).Append(':')
+              .Append(apcs?.Energy ?? 0).Append(':').Append(apcs?.Hand.Cards.Count ?? 0).Append(':')
+              .Append(cm.IsPlayerReadyToEndTurn(ally) ? '1' : '0').Append(':');
+            AppendCreaturePowers(sb, ally.Creature);
+            sb.Append(',');
+        }
+        sb.Append('|');
         foreach (Creature e in cs._enemies)
         {
-            sb.Append(e.CurrentHp).Append('/').Append(e.Block).Append(',');
+            sb.Append(e.CurrentHp).Append('/').Append(e.Block).Append(':');
+            AppendCreaturePowers(sb, e);
+            sb.Append(',');
         }
         return sb.ToString();
+    }
+
+    private static void AppendCreaturePowers(System.Text.StringBuilder sb, Creature creature)
+    {
+        IReadOnlyList<PowerModel> powers = creature.Powers;
+        for (int i = 0; i < powers.Count; i++)
+        {
+            PowerModel pw = powers[i];
+            sb.Append(pw.Id.Entry).Append('=').Append(pw.Amount).Append(';');
+        }
     }
 
     private CachedBotRecommendation? ComputeCombatRecommendation(
@@ -551,7 +581,8 @@ public sealed class RemoteSeatDriver
             _shopLeftThisRoom.Clear();
             _chestOpenedThisRoom.Clear();
             _actChangeVotedThisRoom.Clear();
-            _skippedCardRewards.Clear();
+            _skippedRewards.Clear();
+            RemoteChoiceRouter.ResetForRoom();
         }
         if (_runContext == null)
         {
@@ -635,15 +666,30 @@ public sealed class RemoteSeatDriver
                 }
                 case ManualCommandKind.UsePotion:
                 {
+                    if (!bot.CanUseOrRemovePotions || rm.IsPotionUseLocked || (inCombat && cm!.IsPlayerReadyToEndTurn(bot)))
+                    {
+                        return false;
+                    }
                     PotionModel? pot = bot.GetPotionAtSlotIndex(cmd.PotionSlotIndex);
-                    if (pot == null)
+                    if (pot == null || pot.IsQueued || !pot.PassesCustomUsabilityCheck)
+                    {
+                        return false;
+                    }
+                    bool usageOk = inCombat
+                        ? (pot.Usage is PotionUsage.CombatOnly or PotionUsage.AnyTime)
+                        : pot.Usage == PotionUsage.AnyTime;
+                    if (!usageOk)
                     {
                         return false;
                     }
                     Creature? target = cmd.Target;
-                    if (target == null && pot.IsValidTarget(bot.Creature))
+                    if (target == null && pot.TargetType is TargetType.Self or TargetType.AnyPlayer && pot.IsValidTarget(bot.Creature))
                     {
                         target = bot.Creature;
+                    }
+                    if (!pot.IsValidTarget(target))
+                    {
+                        return false;
                     }
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new UsePotionAction(pot, target, inCombat));
                     _lastActionMs[bot.NetId] = nowMs;
@@ -685,12 +731,17 @@ public sealed class RemoteSeatDriver
     private void StepCombat(CombatManager cm, RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, long nowMs)
     {
         TeammateStrings loc = TeammateLocalization.Current;
-        Player? localPlayer = LocalContext.GetMe(run);
-        bool humanReadyToEndTurn = localPlayer == null
-            || localPlayer.Creature.IsDead
-            || cm.IsPlayerReadyToEndTurn(localPlayer);
-
         IReadOnlyList<Player> players = run.Players;
+        bool humanReadyToEndTurn = true;
+        for (int s = 0; s < players.Count; s++)
+        {
+            Player p = players[s];
+            if (!AiBotIds.IsBotId(p.NetId) && p.Creature.IsAlive && !cm.IsPlayerReadyToEndTurn(p))
+            {
+                humanReadyToEndTurn = false;
+                break;
+            }
+        }
         CombatState? cs = cm.DebugOnlyGetState();
         int roundNum = cs?.RoundNumber ?? 1;
         ulong turnKey = ((ulong)(uint)_episodeId << 32) | (uint)roundNum;
@@ -753,8 +804,8 @@ public sealed class RemoteSeatDriver
 
             _frames.SetResetFlags(model.ResetFlags);
             byte[] frame = _frames.Encode(_decision, _episodeId, ++_stepId, autoSteps: 0);
-            List<int> bans = BuildBotBans(_decision, run, bot, seat);
-            SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
+            int[] filteredBans = SpireNetCycleGuard.FilterExtraBans(BuildBotBans(_decision, run, bot, seat), _decision.Actions.Count);
+            SpireNetPrediction pred = model.Predict(frame, filteredBans);
 
             // Evaluate shared CoopYieldGuard (unlimited wait for human players; joint turn-order priority across AI bots).
             int n = _decision.Actions.Count;
@@ -778,7 +829,7 @@ public sealed class RemoteSeatDriver
                 isCombat: true,
                 humanReadyToEndTurn,
                 prefs.CombatCoopMode,
-                bans);
+                filteredBans);
 
             if (chosenIdx < 0 || chosenIdx >= n)
             {
@@ -1106,7 +1157,7 @@ public sealed class RemoteSeatDriver
             LegalAction a = _decision.Actions[i];
             if (a.Verb == Verb.ChooseOption && a.Source.Kind == RefKind.Reward)
             {
-                if (a.Source.Reward is CardReward cr && _skippedCardRewards.Contains(cr))
+                if (_skippedRewards.Contains(a.Source.Reward))
                 {
                     continue;
                 }
@@ -1133,11 +1184,15 @@ public sealed class RemoteSeatDriver
 
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        // Auto-claim Gold if no gold-modifying relic is still unclaimed.
+        // Auto-claim Gold only when UXGuard does not defer it for a gold-modifying relic (e.g. Bowler Hat).
+        List<int> rewardBans = BuildBotBans(_decision, run, bot, seat);
         int chosenIdx = -1;
         for (int i = 0; i < _decision.Actions.Count; i++)
         {
-            if (_decision.Actions[i].Verb == Verb.ChooseOption && _decision.Actions[i].Source.Reward is GoldReward)
+            if (_decision.Actions[i].Verb == Verb.ChooseOption
+                && _decision.Actions[i].Source.Reward is GoldReward gr
+                && !_skippedRewards.Contains(gr)
+                && !rewardBans.Contains(i))
             {
                 chosenIdx = i;
                 break;
@@ -1166,13 +1221,11 @@ public sealed class RemoteSeatDriver
                 });
                 return true;
             }
-            // Mark any remaining card rewards as skipped so bot proceeds to map voting.
+            // Mark all remaining unchosen terminal rewards (cards, unclaimable potions, etc.) as skipped
+            // so the bot stops re-inferring on every frame and proceeds cleanly to map voting.
             for (int i = 0; i < topSet.Rewards.Count; i++)
             {
-                if (topSet.Rewards[i] is CardReward cr && !cr.SuccessfullySelected)
-                {
-                    _skippedCardRewards.Add(cr);
-                }
+                _skippedRewards.Add(topSet.Rewards[i]);
             }
             _botStatus[bot.NetId] = loc.StatusReadyForMap;
             return false;
@@ -1225,42 +1278,40 @@ public sealed class RemoteSeatDriver
             return true; // waiting for awards to finish
         }
 
-        // Wait until the local human player casts their relic vote first so AI never steals their pick!
-        Player? localHuman = LocalContext.GetMe(run);
-        int humanRelicIdx = -1;
-        if (localHuman != null)
-        {
-            var humanVote = sync.GetPlayerVote(localHuman);
-            if (humanVote == null || !humanVote.voteReceived)
-            {
-                _botStatus[bot.NetId] = loc.StatusWaitingRelic;
-                return true;
-            }
-            if (humanVote.index.HasValue)
-            {
-                humanRelicIdx = humanVote.index.Value;
-            }
-        }
-
-        var otherVotes = new List<int>(3);
+        // Wait until every alive human player (Host and any remote human friends) casts their relic vote first
+        // so AI teammates never contest a human player's chosen relic.
+        var humanVotes = new List<int>(4);
+        var otherBotVotes = new List<int>(3);
         for (int s = 0; s < run.Players.Count; s++)
         {
             Player p = run.Players[s];
-            if (p.NetId == bot.NetId || (localHuman != null && p.NetId == localHuman.NetId))
+            if (p.NetId == bot.NetId)
             {
                 continue;
             }
             var pv = sync.GetPlayerVote(p);
-            if (pv != null && pv.voteReceived && pv.index.HasValue)
+            if (!AiBotIds.IsBotId(p.NetId))
             {
-                otherVotes.Add(pv.index.Value);
+                if (p.Creature.IsAlive && (pv == null || !pv.voteReceived))
+                {
+                    _botStatus[bot.NetId] = loc.StatusWaitingRelic;
+                    return true;
+                }
+                if (pv != null && pv.voteReceived && pv.index.HasValue)
+                {
+                    humanVotes.Add(pv.index.Value);
+                }
+            }
+            else if (pv != null && pv.voteReceived && pv.index.HasValue)
+            {
+                otherBotVotes.Add(pv.index.Value);
             }
         }
 
         RoomDecisions.Treasure(room, TreasurePhase.Relic, sync.CurrentRelics, finished: false, _treasureCtx, _decision, seat);
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        List<int> bannedRelics = TeammateDecisionLogic.BuildTreasureRelicBans(sync.CurrentRelics.Count, humanRelicIdx, otherVotes);
+        List<int> bannedRelics = TeammateDecisionLogic.BuildTreasureRelicBans(sync.CurrentRelics.Count, humanVotes, otherBotVotes);
         List<int>? extraActionBans = null;
         if (bannedRelics.Count > 0)
         {
@@ -1649,11 +1700,12 @@ public sealed class RemoteSeatDriver
                         wireIndex = options.Count + Math.Max(0, realAltIdx);
                         if (string.Equals(alt.OptionId, "SKIP", StringComparison.OrdinalIgnoreCase))
                         {
-                            _skippedCardRewards.Add(cr);
+                            _skippedRewards.Add(cr);
                         }
                     }
                 }
 
+                RemoteChoiceRouter.ClearActiveCardReward(bot.NetId, cr);
                 VirtualNetBridge.SendFromBot(host, bot.NetId, new PlayerChoiceMessage
                 {
                     choiceId = pending.ChoiceId,
@@ -1839,7 +1891,28 @@ public sealed class RemoteSeatDriver
                 }
             }
         }
-        SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
+
+        SpireNetFrame parsed = SpireNetFrame.Parse(frame);
+        ulong frameHash = FrameSource.ContentHash(frame);
+        int kind = parsed.Kind;
+        int[] effectiveBans;
+        SpireNetCycleGuard? cycleGuard = null;
+        if (!isCombat)
+        {
+            if (!_botCycleGuards.TryGetValue(bot.NetId, out cycleGuard))
+            {
+                cycleGuard = new SpireNetCycleGuard();
+                _botCycleGuards[bot.NetId] = cycleGuard;
+            }
+            SpireNetRoomKey roomKey = SpireNetCycleGuard.ExtractRoomKey(parsed, _episodeId);
+            effectiveBans = cycleGuard.Observe(frameHash, roomKey, inCombat: false, kind, decision.Actions.Count, bans);
+        }
+        else
+        {
+            effectiveBans = SpireNetCycleGuard.FilterExtraBans(bans, decision.Actions.Count);
+        }
+
+        SpireNetPrediction pred = model.Predict(parsed, effectiveBans);
 
         var candidates = new List<SeatActionCandidate>(decision.Actions.Count);
         for (int i = 0; i < decision.Actions.Count; i++)
@@ -1848,14 +1921,21 @@ public sealed class RemoteSeatDriver
             candidates.Add(new SeatActionCandidate(i, a.Seat, a.Verb == Verb.EndTurn));
         }
 
-        return TeammateDecisionLogic.SelectBestBotAction(
+        int chosenIdx = TeammateDecisionLogic.SelectBestBotAction(
             pred.Logits,
             candidates,
             botSeat,
             isCombat,
             humanReadyToEndTurn,
             coopMode,
-            bans);
+            effectiveBans);
+
+        if (cycleGuard != null && chosenIdx >= 0)
+        {
+            cycleGuard.RecordDispatched(frameHash, chosenIdx, inCombat: false, kind);
+        }
+
+        return chosenIdx;
     }
 
     private List<int> BuildBotBans(Decision decision, RunState run, Player bot, int seat)
@@ -1867,12 +1947,12 @@ public sealed class RemoteSeatDriver
             return bans;
         }
 
-        if (decision.Kind == DecisionKind.Reward && _skippedCardRewards.Count > 0)
+        if (decision.Kind == DecisionKind.Reward && _skippedRewards.Count > 0)
         {
             for (int i = 0; i < n; i++)
             {
                 LegalAction a = decision.Actions[i];
-                if (a.Seat == seat && a.Source.Kind == RefKind.Reward && a.Source.Reward is CardReward cr && _skippedCardRewards.Contains(cr))
+                if (a.Seat == seat && a.Source.Kind == RefKind.Reward && _skippedRewards.Contains(a.Source.Reward))
                 {
                     bans.Add(i);
                 }

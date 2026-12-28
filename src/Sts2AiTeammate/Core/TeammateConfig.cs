@@ -25,10 +25,6 @@ public sealed class TeammatePreferences
     public TeammateVotingMode VotingMode { get; set; } = TeammateVotingMode.FollowHuman;
     public TeammateCombatCoopMode CombatCoopMode { get; set; } = TeammateCombatCoopMode.PlayTogether;
     public int SpeedPresetIndex { get; set; } = HudPreferences.DefaultDelayPresetIndex; // 0.45s matching Sts2AiAutoPlay
-    public int OpacityPresetIndex { get; set; } = 0;
-    public bool HudCollapsed { get; set; }
-    public float HudX { get; set; } = -1f;
-    public float HudY { get; set; } = -1f;
     public bool Paused { get; set; }
     public Dictionary<int, string> CustomBotNames { get; set; } = new();
 
@@ -61,8 +57,6 @@ public sealed class TeammatePreferences
         CustomBotNames[oneBasedSlot] = trimmed;
     }
 
-    public float IdleOpacity => HudPreferences.GetOpacityAlpha(OpacityPresetIndex);
-
     public float ActionDelaySeconds => HudPreferences.GetDelaySeconds(SpeedPresetIndex);
 
     public int ActionDelayMs => (int)MathF.Round(ActionDelaySeconds * 1000f);
@@ -73,11 +67,6 @@ public sealed class TeammatePreferences
     }
 
     public void CycleSpeed() => StepSpeed(1);
-
-    public void CycleOpacity()
-    {
-        OpacityPresetIndex = HudPreferences.NormalizeOpacityLevel(OpacityPresetIndex + 1);
-    }
 
     public void CycleVotingMode()
     {
@@ -112,7 +101,6 @@ public sealed class TeammatePreferences
                 return new TeammatePreferences();
             }
             prefs.SpeedPresetIndex = HudPreferences.NormalizeDelayPresetIndex(prefs.SpeedPresetIndex);
-            prefs.OpacityPresetIndex = HudPreferences.NormalizeOpacityLevel(prefs.OpacityPresetIndex);
             prefs.CustomBotNames ??= new Dictionary<int, string>();
             if (!Enum.IsDefined(prefs.VotingMode))
             {
