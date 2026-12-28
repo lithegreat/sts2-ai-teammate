@@ -19,7 +19,7 @@ Jouez au mode coopératif de Slay the Spire 2 avec [b]1 à 3 alliés IA SpireNet
 [*] [b]F6[/b] : Mettre en pause / reprendre les alliés IA
 [/list]
 
-[b]Guide du joueur[/b] : [url=https://lithegreat.github.io/sts2-ai/en/ai-teammate/]https://lithegreat.github.io/sts2-ai/en/ai-teammate/[/url]
+[b]Guide du joueur[/b] : [url=https://lithegreat.github.io/sts2-ai-teammate/en/]https://lithegreat.github.io/sts2-ai-teammate/en/[/url]
 Code source : [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]

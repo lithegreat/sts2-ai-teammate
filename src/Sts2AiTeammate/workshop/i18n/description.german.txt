@@ -19,7 +19,7 @@ Spiele den Koop-Modus von Slay the Spire 2 mit [b]1–3 SpireNet-KI-Mitspielern[
 [*] [b]F6[/b]: KI-Mitspieler pausieren / fortsetzen
 [/list]
 
-[b]Spielerhandbuch[/b]: [url=https://lithegreat.github.io/sts2-ai/en/ai-teammate/]https://lithegreat.github.io/sts2-ai/en/ai-teammate/[/url]
+[b]Spielerhandbuch[/b]: [url=https://lithegreat.github.io/sts2-ai-teammate/en/]https://lithegreat.github.io/sts2-ai-teammate/en/[/url]
 Quellcode: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]
