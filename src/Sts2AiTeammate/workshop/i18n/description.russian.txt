@@ -19,6 +19,7 @@
 [*] [b]F6[/b]: пауза / возобновление ИИ-союзников
 [/list]
 
+[b]Руководство игрока[/b]: [url=https://lithegreat.github.io/sts2-ai/en/ai-teammate/]https://lithegreat.github.io/sts2-ai/en/ai-teammate/[/url]
 Исходный код: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]

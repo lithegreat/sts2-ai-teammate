@@ -19,6 +19,7 @@
 [*] [b]F6[/b]：AI味方の一時停止／再開
 [/list]
 
+[b]プレイヤーガイド[/b]：[url=https://lithegreat.github.io/sts2-ai/en/ai-teammate/]https://lithegreat.github.io/sts2-ai/en/ai-teammate/[/url]
 ソースコード：[url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]

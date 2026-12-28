@@ -19,6 +19,7 @@
 [*] [b]F6[/b]：暫停 / 繼續 AI 隊友
 [/list]
 
+[b]玩家使用說明書[/b]：[url=https://lithegreat.github.io/sts2-ai/ai-teammate/]https://lithegreat.github.io/sts2-ai/ai-teammate/[/url]
 原始碼與回報：[url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]

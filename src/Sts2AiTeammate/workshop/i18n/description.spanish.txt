@@ -19,6 +19,7 @@ Juega al cooperativo de Slay the Spire 2 con [b]1–3 compañeros IA de SpireNet
 [*] [b]F6[/b]: Pausar / reanudar compañeros IA
 [/list]
 
+[b]Guía del jugador[/b]: [url=https://lithegreat.github.io/sts2-ai/en/ai-teammate/]https://lithegreat.github.io/sts2-ai/en/ai-teammate/[/url]
 Código fuente: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]

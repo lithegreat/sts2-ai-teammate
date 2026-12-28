@@ -9,6 +9,7 @@ Designed as a **lightweight add-on (~100 KB)** for [STS2 AI Helper & Auto-Play (
 ## Prerequisites
 
 - **STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.4`)** installed and enabled. Whenever `Sts2AiAutoPlay` updates its `COOP.snm` co-op model, `Sts2AiTeammate` automatically uses the latest weights!
+- 📖 **Player Guide**: https://lithegreat.github.io/sts2-ai/en/ai-teammate/
 
 ## Features
 

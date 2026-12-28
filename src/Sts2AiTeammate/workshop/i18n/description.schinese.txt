@@ -19,6 +19,7 @@
 [*] [b]F6[/b]：暂停 / 继续 AI 队友（与主 Mod 的 F7–F10 互不冲突）
 [/list]
 
+[b]玩家使用说明书[/b]：[url=https://lithegreat.github.io/sts2-ai/ai-teammate/]https://lithegreat.github.io/sts2-ai/ai-teammate/[/url]
 源码与问题反馈：[url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]

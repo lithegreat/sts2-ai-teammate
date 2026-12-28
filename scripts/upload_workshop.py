@@ -226,6 +226,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--i18n-project", type=Path)
     parser.add_argument("--game-dir", help="Optional game directory forwarded to package_mod.py")
     parser.add_argument("--skip-package", action="store_true")
+    parser.add_argument("--i18n-only", action="store_true", help="Only sync 10-language Workshop titles/descriptions.")
     parser.add_argument("--no-i18n", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
@@ -233,6 +234,16 @@ def main(argv: list[str] | None = None) -> None:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8-sig"))
     version = manifest["version"]
     ws_dir = args.workshop_dir.resolve()
+
+    if args.i18n_only:
+        i18n_proj = find_i18n_project(args.i18n_project)
+        if not i18n_proj:
+            raise ScriptError("Sts2Rl.WorkshopI18n.csproj not found.")
+        mod_id_file = (ws_dir / "mod_id.txt") if (ws_dir / "mod_id.txt").is_file() else (WORKSHOP_SRC / "mod_id.txt")
+        if not args.dry_run and IS_WSL:
+            windows_temp_dir()
+        sync_i18n(i18n_proj, version, mod_id_file, change_note=args.change_note, dry_run=args.dry_run)
+        return
 
     if not args.skip_package and not args.dry_run:
         pkg_args = ["--workshop-dir", str(ws_dir)]
