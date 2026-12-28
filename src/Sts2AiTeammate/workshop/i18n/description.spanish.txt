@@ -14,6 +14,20 @@ Juega al cooperativo de Slay the Spire 2 con [b]1–3 compañeros IA de SpireNet
 [*] [b]HUD unificado y órdenes manuales[/b]: integrado en el HUD principal (10 idiomas). Consulta cartas/pociones de cada IA y da órdenes con un clic.
 [/list]
 
+[h2]Sobre el mod requerido: Asistente IA y Juego Automático[/h2]
+[list]
+[*] [b]Los 6 personajes en solitario[/b]: incluye modelos SpireNet v2.2 (~92 % de victorias en Ascensión 10).
+[*] [b]Cooperativo multijugador (2–4 jugadores)[/b]: cambia automáticamente al modelo cooperativo, lee manos/votos visibles de los aliados, controla solo tu puesto y cede el paso brevemente cuando conviene.
+[*] [b]HUD local sin configuración[/b]: funciona sin Python ni GPU. HUD arrastrable en 10 idiomas (temas Spire y Classic), modo compacto, insignias flotantes y protecciones de guardado/carga.
+[*] [b]Juego limpio y 4 modos[/b]: solo usa información visible en pantalla (nunca RNG ni orden del mazo). [b]F7[/b] ejecuta la mejor jugada, [b]F8[/b] alterna [b]Desactivado / Asesor / Combate auto / Partida completa auto[/b], [b]F9[/b] velocidad ([b]0.10s–2.50s[/b]) y [b]F10[/b] oculta/muestra el panel.
+[/list]
+
+[h2]Tasas de victoria A10 (evaluación a ciegas)[/h2]
+[list]
+[*] [b]Solo (SpireNet v2.2, media 91,8 %)[/b]: Ironclad [b]91,9 %[/b] | Silent [b]94,3 %[/b] | Defect [b]95,6 %[/b] | Regent [b]93,4 %[/b] | Necrobinder [b]92,1 %[/b] | Fool [b]83,7 %[/b]
+[*] [b]Cooperativo (COOP.snm, 400 partidas, total 84,5 %)[/b]: [b]2J[/b] 65,6 % (105/160; sin Fool [b]71,6 %[/b], con [b]52,9 %[/b]) | [b]3J[/b] 93,0 % (93/100; sin Fool [b]96,0 %[/b], con [b]90,0 %[/b]) | [b]4J[/b] 100,0 % (140/140)
+[/list]
+
 [h2]Atajo[/h2]
 [list]
 [*] [b]F6[/b]: Pausar / reanudar compañeros IA
