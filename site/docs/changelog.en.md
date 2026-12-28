@@ -1,5 +1,11 @@
 # Updates & Credits
 
+## v0.1.1-rc.1 (2026-12-28, Preview)
+
+- **Hybrid Co-op Coordination**: Combat turn-end waiting and non-stealing treasure relic voting now cover **all alive human players** in mixed lobbies (Host + remote friends + AI bots).
+- **Host/Client Isolation & Clean Teardown**: Clients with this add-on installed no longer trigger host-only synchronization or remote choice hooks; virtual bridge and room choice caches now reset cleanly on run exit or load-lobby cancel.
+- **Inference Stability & Command Validation**: Wired per-bot `SpireNetCycleGuard` loop protection, fixed per-frame reward re-inference when skipping full-belt potion rewards, enriched combat `★` recommendation cache keys with powers and teammate state, hardened manual potion command checks, and improved model load fallback/backoff.
+
 ## v0.1.0 (2026-12-28)
 
 - Initial stable release: add **1–3 SpireNet co-op AI teammates** in a single game window (offline 1 Human + 1–3 AI or hybrid host lobbies with real friends) as a lightweight (~85 KB) add-on for [AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.4`)](https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880) with zero duplicate DLLs or weights.
