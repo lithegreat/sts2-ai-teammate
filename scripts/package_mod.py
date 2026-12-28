@@ -62,7 +62,7 @@ if exist "%DEST%\Sts2Rl.SpireObs.dll" del /Q "%DEST%\Sts2Rl.SpireObs.dll"
 
 echo.
 if not exist "%GAME_DIR%\mods\Sts2AiAutoPlay\Sts2AiAutoPlay.json" (
-    echo [NOTE] Sts2AiTeammate requires "STS2 AI Helper & Auto-Play" (Sts2AiAutoPlay ^>= 0.3.4-rc.1)
+    echo [NOTE] Sts2AiTeammate requires "STS2 AI Helper & Auto-Play" (Sts2AiAutoPlay ^>= 0.3.4-rc.2)
     echo        installed via Steam Workshop or local mods\Sts2AiAutoPlay\.
     echo.
 )

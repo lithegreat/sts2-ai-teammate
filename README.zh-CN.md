@@ -8,7 +8,7 @@
 
 ## 前置依赖
 
-- 需同时安装并启用 **STS2 AI Helper & Auto-Play（`Sts2AiAutoPlay >= 0.3.4-rc.1`）**（Steam 创意工坊订阅时会自动提示一键连带订阅）。
+- 需同时安装并启用 **STS2 AI Helper & Auto-Play（`Sts2AiAutoPlay >= 0.3.4-rc.2`）**（Steam 创意工坊订阅时会自动提示一键连带订阅）。
 
 ## 核心功能
 
