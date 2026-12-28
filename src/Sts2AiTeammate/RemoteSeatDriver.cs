@@ -99,7 +99,7 @@ public sealed class RemoteSeatDriver
         _skippedCardRewards.Clear();
         _cycleGuard.Reset();
         RemoteChoiceRouter.ResetForRun();
-        SpireAdvisor.SpireObsBridge.RunContextProvider = () => _runContext;
+        SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
     }
 
     public List<BotStatusSnapshot> BuildStatusSnapshots(RunState run)
@@ -144,7 +144,7 @@ public sealed class RemoteSeatDriver
         if (_runContext == null)
         {
             _runContext = new RunContext(run, _counters);
-            SpireAdvisor.SpireObsBridge.RunContextProvider = () => _runContext;
+            SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
         }
 
         VirtualNetBridge.EnsureQueueRelayHooked(rm);

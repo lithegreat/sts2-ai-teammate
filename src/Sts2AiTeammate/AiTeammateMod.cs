@@ -130,12 +130,7 @@ public static class AiTeammateMod
         }
         string? engLocJson = storage.ReadModFolderText("data/spirenet/fair-localization-eng.json");
 
-        var obsHarmony = new Harmony("sts2rl.aiteammate.spireobs");
-        SelectionCapture.Install(obsHarmony);
-        IntentTracker.Install(obsHarmony);
-        PreviewCloneGuard.Install(obsHarmony);
-        AsyncActivityTracker.Install(obsHarmony);
-        DrawKnowledgeTracker.Install(obsHarmony);
+        SpireAdvisor.SpireObsBridge.EnsureObsHooksInstalled("sts2rl.spireobs.capture");
 
         int catalogHash = -1799481386;
         if (TryEnsureCoopModel(playerCount: 2, wait: true) && _activeModel != null)
