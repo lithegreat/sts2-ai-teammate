@@ -50,34 +50,14 @@ public static class AiTeammateMod
     public static bool IsModelReady => _activeModel != null;
     public static string ActiveModelName => _activeModelName;
 
-    public static string GameLanguage
-    {
-        get
-        {
-            try
-            {
-                string? loc = MegaCrit.Sts2.Core.Localization.LocManager.Instance?.Language;
-                if (!string.IsNullOrWhiteSpace(loc))
-                {
-                    return loc.ToLowerInvariant();
-                }
-                string lang = PlatformUtil.GetThreeLetterLanguageCode() ?? "eng";
-                return lang.ToLowerInvariant();
-            }
-            catch
-            {
-                return "eng";
-            }
-        }
-    }
+    public static string GameLanguage => TeammateLocalization.DetectGameLanguage();
 
     public static bool IsChineseLocale
     {
         get
         {
             string lang = GameLanguage;
-            return lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-                || lang.StartsWith("chi", StringComparison.OrdinalIgnoreCase);
+            return lang is "zhs" or "zht";
         }
     }
 

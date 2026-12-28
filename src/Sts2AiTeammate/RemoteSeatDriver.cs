@@ -241,7 +241,7 @@ public sealed class RemoteSeatDriver
                 MaxEnergy = pcs?.MaxEnergy ?? p.MaxEnergy,
                 InCombat = inCombat,
                 EndedTurn = endedTurn,
-                StatusText = status ?? (AiTeammateMod.IsChineseLocale ? "待命" : "Ready"),
+                StatusText = status ?? TeammateLocalization.Current.StatusReady,
             };
 
             if (inCombat && pcs != null && cs != null && p.Creature.IsAlive)
@@ -572,7 +572,7 @@ public sealed class RemoteSeatDriver
 
         if (prefs.Paused)
         {
-            MarkAllBotsStatus(run, AiTeammateMod.IsChineseLocale ? "已暂停" : "Paused");
+            MarkAllBotsStatus(run, TeammateLocalization.Current.StatusPaused);
             return;
         }
 
@@ -607,7 +607,7 @@ public sealed class RemoteSeatDriver
 
         CombatManager? cm = CombatManager.Instance;
         bool inCombat = cm != null && cm.IsInProgress;
-        bool zh = AiTeammateMod.IsChineseLocale;
+        TeammateStrings loc = TeammateLocalization.Current;
 
         try
         {
@@ -625,7 +625,7 @@ public sealed class RemoteSeatDriver
                     }
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PlayCardAction(cmd.Card, cmd.Target));
                     _lastActionMs[bot.NetId] = nowMs;
-                    _botStatus[bot.NetId] = zh ? $"指挥打出: {cmd.Card.Title}" : $"Cmd: {cmd.Card.Title}";
+                    _botStatus[bot.NetId] = loc.StatusCmdCard(cmd.Card.Title);
                     return true;
                 }
                 case ManualCommandKind.UsePotion:
@@ -642,7 +642,7 @@ public sealed class RemoteSeatDriver
                     }
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new UsePotionAction(pot, target, inCombat));
                     _lastActionMs[bot.NetId] = nowMs;
-                    _botStatus[bot.NetId] = zh ? "指挥用药水" : "Cmd: Potion";
+                    _botStatus[bot.NetId] = loc.StatusCmdPotion;
                     return true;
                 }
                 case ManualCommandKind.EndTurn:
@@ -654,7 +654,7 @@ public sealed class RemoteSeatDriver
                     int round = cm.DebugOnlyGetState()?.RoundNumber ?? 1;
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, round));
                     _lastActionMs[bot.NetId] = nowMs;
-                    _botStatus[bot.NetId] = zh ? "指挥结束回合" : "Cmd: End Turn";
+                    _botStatus[bot.NetId] = loc.StatusCmdEndTurn;
                     return true;
                 }
             }
@@ -679,7 +679,7 @@ public sealed class RemoteSeatDriver
 
     private void StepCombat(CombatManager cm, RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, long nowMs)
     {
-        bool zh = AiTeammateMod.IsChineseLocale;
+        TeammateStrings loc = TeammateLocalization.Current;
         Player? localPlayer = LocalContext.GetMe(run);
         bool humanReadyToEndTurn = localPlayer == null
             || localPlayer.Creature.IsDead
@@ -695,12 +695,12 @@ public sealed class RemoteSeatDriver
             }
             if (bot.Creature.IsDead)
             {
-                _botStatus[bot.NetId] = zh ? "已倒下" : "Down";
+                _botStatus[bot.NetId] = loc.StatusDown;
                 continue;
             }
             if (cm.IsPlayerReadyToEndTurn(bot))
             {
-                _botStatus[bot.NetId] = zh ? "已结束回合" : "Ended turn";
+                _botStatus[bot.NetId] = loc.StatusEndedTurn;
                 continue;
             }
 
@@ -721,7 +721,7 @@ public sealed class RemoteSeatDriver
             int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: true, humanReadyToEndTurn, prefs.CombatCoopMode);
             if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
             {
-                _botStatus[bot.NetId] = zh ? "等待玩家..." : "Waiting for you...";
+                _botStatus[bot.NetId] = loc.StatusWaitingYou;
                 continue;
             }
 
@@ -734,7 +734,7 @@ public sealed class RemoteSeatDriver
             if (DispatchCombatAction(host, rm, bot, action))
             {
                 _lastActionMs[bot.NetId] = nowMs;
-                _botStatus[bot.NetId] = FormatCombatStatus(action, zh);
+                _botStatus[bot.NetId] = FormatCombatStatus(action, loc);
                 // Dispatch at most one bot action per tick for smooth readability & lockstep cleanliness.
                 return;
             }
@@ -798,7 +798,7 @@ public sealed class RemoteSeatDriver
 
     private void StepNonCombat(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, long nowMs)
     {
-        bool zh = AiTeammateMod.IsChineseLocale;
+        TeammateStrings loc = TeammateLocalization.Current;
         AbstractRoom? room = run.CurrentRoom;
         IReadOnlyList<Player> players = run.Players;
 
@@ -818,7 +818,7 @@ public sealed class RemoteSeatDriver
             }
 
             // 1. Check open reward stack for this bot first.
-            if (TryStepBotRewards(rm, run, host, model, bot, seat, zh))
+            if (TryStepBotRewards(rm, run, host, model, bot, seat, loc))
             {
                 _lastActionMs[bot.NetId] = nowMs;
                 return;
@@ -827,10 +827,10 @@ public sealed class RemoteSeatDriver
             // 2. Room-specific actions.
             bool roomDone = room switch
             {
-                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, zh, out bool actedT) ? (actedT ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, zh, out bool actedR) ? (actedR ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, zh, out bool actedS) ? (actedS ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, zh, out bool actedE) ? (actedE ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, loc, out bool actedT) ? (actedT ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, loc, out bool actedR) ? (actedR ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, loc, out bool actedS) ? (actedS ? ReturnActed(bot.NetId, nowMs) : false) : true,
+                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, loc, out bool actedE) ? (actedE ? ReturnActed(bot.NetId, nowMs) : false) : true,
                 _ => true,
             };
 
@@ -845,7 +845,7 @@ public sealed class RemoteSeatDriver
             }
 
             // 3. Map voting when room is finished and travel is allowed.
-            if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, zh))
+            if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, loc))
             {
                 _lastActionMs[bot.NetId] = nowMs;
                 return;
@@ -859,7 +859,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotRewards(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool zh)
+    private bool TryStepBotRewards(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc)
     {
         RewardsSetSynchronizer? rss = rm.RewardsSetSynchronizer;
         if (rss == null || seat >= rss._rewardStates.Count)
@@ -908,7 +908,7 @@ public sealed class RemoteSeatDriver
                     location = rm.RunLocationTargetedBuffer.CurrentLocation,
                     setId = topSet.Id,
                 });
-                _botStatus[bot.NetId] = zh ? "已完成奖励" : "Rewards done";
+                _botStatus[bot.NetId] = loc.StatusRewardsDone;
                 return true;
             }
             // Terminal combat reward set stays open until room exit; bot is ready for map vote!
@@ -958,7 +958,7 @@ public sealed class RemoteSeatDriver
                     _skippedCardRewards.Add(cr);
                 }
             }
-            _botStatus[bot.NetId] = zh ? "等待地图投票" : "Ready for map";
+            _botStatus[bot.NetId] = loc.StatusReadyForMap;
             return false;
         }
 
@@ -974,14 +974,14 @@ public sealed class RemoteSeatDriver
                 setId = topSet.Id,
                 rewardIndex = chosen.Source.Index,
             });
-            _botStatus[bot.NetId] = zh ? "领取奖励" : "Claiming reward";
+            _botStatus[bot.NetId] = loc.StatusClaimingReward;
             return true;
         }
 
         return false;
     }
 
-    private bool TryStepBotTreasure(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TreasureRoom room, Player bot, int seat, bool zh, out bool acted)
+    private bool TryStepBotTreasure(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TreasureRoom room, Player bot, int seat, TeammateStrings loc, out bool acted)
     {
         acted = false;
         if (!_chestOpenedThisRoom.Contains(bot.NetId))
@@ -991,7 +991,7 @@ public sealed class RemoteSeatDriver
             {
                 Location = rm.RunLocationTargetedBuffer.CurrentLocation,
             });
-            _botStatus[bot.NetId] = zh ? "开启宝箱" : "Opening chest";
+            _botStatus[bot.NetId] = loc.StatusOpeningChest;
             acted = true;
             return true;
         }
@@ -1005,7 +1005,7 @@ public sealed class RemoteSeatDriver
         var vote = sync.GetPlayerVote(bot);
         if (vote != null && vote.voteReceived)
         {
-            _botStatus[bot.NetId] = zh ? "已投宝箱遗物" : "Voted chest relic";
+            _botStatus[bot.NetId] = loc.StatusVotedChestRelic;
             return true; // waiting for awards to finish
         }
 
@@ -1017,7 +1017,7 @@ public sealed class RemoteSeatDriver
             var humanVote = sync.GetPlayerVote(localHuman);
             if (humanVote == null || !humanVote.voteReceived)
             {
-                _botStatus[bot.NetId] = zh ? "等你先选遗物..." : "Waiting your relic...";
+                _botStatus[bot.NetId] = loc.StatusWaitingRelic;
                 return true;
             }
             if (humanVote.index.HasValue)
@@ -1065,7 +1065,7 @@ public sealed class RemoteSeatDriver
             int relicIdx = _decision.Actions[chosenIdx].Source.Index;
             int roundIdx = sync._currentRound;
             VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PickRelicAction(bot, relicIdx, roundIdx));
-            _botStatus[bot.NetId] = zh ? "已让选遗物" : "Voted relic";
+            _botStatus[bot.NetId] = loc.StatusVotedRelic;
             acted = true;
             return true;
         }
@@ -1073,7 +1073,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool zh, out bool acted)
+    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc, out bool acted)
     {
         acted = false;
         RestSiteSynchronizer? sync = rm.RestSiteSynchronizer;
@@ -1118,8 +1118,8 @@ public sealed class RemoteSeatDriver
                 location = rm.RunLocationTargetedBuffer.CurrentLocation,
             });
             _botStatus[bot.NetId] = chosen.Source.RestOption is MendRestSiteOption
-                ? (zh ? "火堆治疗队友" : "Mending ally")
-                : (zh ? $"火堆: {chosen.Source.RestOption.OptionId}" : $"Rest: {chosen.Source.RestOption.OptionId}");
+                ? loc.StatusMendingAlly
+                : loc.StatusRest(chosen.Source.RestOption.OptionId);
             acted = true;
             return true;
         }
@@ -1127,7 +1127,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool zh, out bool acted)
+    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc, out bool acted)
     {
         acted = false;
         if (_shopLeftThisRoom.Contains(bot.NetId))
@@ -1161,7 +1161,7 @@ public sealed class RemoteSeatDriver
         if (chosen.Verb == Verb.Proceed)
         {
             _shopLeftThisRoom.Add(bot.NetId);
-            _botStatus[bot.NetId] = zh ? "逛完商店" : "Left shop";
+            _botStatus[bot.NetId] = loc.StatusLeftShop;
             return false;
         }
 
@@ -1172,7 +1172,7 @@ public sealed class RemoteSeatDriver
                 Location = rm.RunLocationTargetedBuffer.CurrentLocation,
                 id = chosen.Source.ShopEntry.Id.Value,
             });
-            _botStatus[bot.NetId] = zh ? "商店购物" : "Buying in shop";
+            _botStatus[bot.NetId] = loc.StatusBuyingShop;
             acted = true;
             return true;
         }
@@ -1181,7 +1181,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool zh, out bool acted)
+    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, TeammateStrings loc, out bool acted)
     {
         acted = false;
         EventSynchronizer? sync = rm.EventSynchronizer;
@@ -1197,7 +1197,7 @@ public sealed class RemoteSeatDriver
 
         if (ev.IsShared && sync.GetPlayerVote(bot).HasValue)
         {
-            _botStatus[bot.NetId] = zh ? "已投事件" : "Event voted";
+            _botStatus[bot.NetId] = loc.StatusEventVoted;
             return true; // waiting for other players' votes
         }
 
@@ -1244,7 +1244,7 @@ public sealed class RemoteSeatDriver
             VoteResolution resolution = TeammateDecisionLogic.ResolveTeamVote(prefs.VotingMode, humanVote.HasValue, mirroredIdx);
             if (resolution.Kind == VoteResolutionKind.WaitForHuman)
             {
-                _botStatus[bot.NetId] = zh ? "等玩家选事件" : "Wait event vote";
+                _botStatus[bot.NetId] = loc.StatusWaitEventVote;
                 return true;
             }
             if (resolution.Kind == VoteResolutionKind.UseMirroredIndex)
@@ -1279,8 +1279,8 @@ public sealed class RemoteSeatDriver
                     location = rm.RunLocationTargetedBuffer.CurrentLocation,
                 });
                 _botStatus[bot.NetId] = prefs.VotingMode == TeammateVotingMode.FollowHuman
-                    ? (zh ? "已跟票事件" : "Mirrored event")
-                    : (zh ? "AI 已投事件" : "AI event vote");
+                    ? loc.StatusMirroredEvent
+                    : loc.StatusAiEventVote;
             }
             else
             {
@@ -1290,7 +1290,7 @@ public sealed class RemoteSeatDriver
                     optionIndex = (uint)chosen.Source.Index,
                     location = rm.RunLocationTargetedBuffer.CurrentLocation,
                 });
-                _botStatus[bot.NetId] = zh ? "处理事件" : "Event choice";
+                _botStatus[bot.NetId] = loc.StatusEventChoice;
             }
             acted = true;
             return true;
@@ -1299,7 +1299,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotMapVote(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool zh)
+    private bool TryStepBotMapVote(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, TeammateStrings loc)
     {
         MapSelectionSynchronizer? mapSync = rm.MapSelectionSynchronizer;
         if (mapSync == null || !Hook.ShouldProceedToNextMapPoint(run))
@@ -1308,7 +1308,7 @@ public sealed class RemoteSeatDriver
         }
         if (mapSync.GetVote(bot).HasValue)
         {
-            _botStatus[bot.NetId] = zh ? "已投路线" : "Map voted";
+            _botStatus[bot.NetId] = loc.StatusMapVoted;
             return false;
         }
 
@@ -1338,7 +1338,7 @@ public sealed class RemoteSeatDriver
         VoteResolution resolution = TeammateDecisionLogic.ResolveTeamVote(prefs.VotingMode, humanVote.HasValue, mirroredIdx);
         if (resolution.Kind == VoteResolutionKind.WaitForHuman)
         {
-            _botStatus[bot.NetId] = zh ? "等你选路线..." : "Waiting map vote";
+            _botStatus[bot.NetId] = loc.StatusWaitMapVote;
             return false;
         }
 
@@ -1360,8 +1360,8 @@ public sealed class RemoteSeatDriver
         };
         VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new VoteForMapCoordAction(bot, source, vote));
         _botStatus[bot.NetId] = resolution.Kind == VoteResolutionKind.UseMirroredIndex
-            ? (zh ? "已跟随路线" : "Followed map")
-            : (zh ? "AI 已投路线" : "AI map vote");
+            ? loc.StatusFollowedMap
+            : loc.StatusAiMapVote;
         return true;
     }
 
@@ -1374,7 +1374,7 @@ public sealed class RemoteSeatDriver
     {
         Player bot = pending.Player;
         int seat = SeatOf(run, bot);
-        bool zh = AiTeammateMod.IsChineseLocale;
+        TeammateStrings loc = TeammateLocalization.Current;
 
         try
         {
@@ -1387,7 +1387,7 @@ public sealed class RemoteSeatDriver
                     choiceId = pending.ChoiceId,
                     result = mendRes.ToNetData(),
                 });
-                _botStatus[bot.NetId] = zh ? "治疗队友" : "Mended ally";
+                _botStatus[bot.NetId] = loc.StatusMendedAlly;
                 return;
             }
 
@@ -1428,7 +1428,7 @@ public sealed class RemoteSeatDriver
                     choiceId = pending.ChoiceId,
                     result = PlayerChoiceResult.FromIndex(wireIndex).ToNetData(),
                 });
-                _botStatus[bot.NetId] = zh ? "选牌完成" : "Card picked";
+                _botStatus[bot.NetId] = loc.StatusCardPicked;
                 return;
             }
 
@@ -1446,7 +1446,7 @@ public sealed class RemoteSeatDriver
                     choiceId = pending.ChoiceId,
                     result = encoded.ToNetData(),
                 });
-                _botStatus[bot.NetId] = zh ? "选牌完成" : "Selected cards";
+                _botStatus[bot.NetId] = loc.StatusSelectedCards;
                 return;
             }
 
@@ -1652,14 +1652,14 @@ public sealed class RemoteSeatDriver
         return bans;
     }
 
-    private static string FormatCombatStatus(LegalAction action, bool zh)
+    private static string FormatCombatStatus(LegalAction action, TeammateStrings loc)
     {
         return action.Verb switch
         {
-            Verb.PlayCard => zh ? $"打出: {action.Source.Card.Title}" : $"Play: {action.Source.Card.Title}",
-            Verb.UsePotion => zh ? "使用药水" : "Used potion",
-            Verb.DiscardPotion => zh ? "丢弃药水" : "Discarded potion",
-            Verb.EndTurn => zh ? "结束回合" : "Ended turn",
+            Verb.PlayCard => loc.StatusPlayCard(action.Source.Card.Title),
+            Verb.UsePotion => loc.StatusUsedPotion,
+            Verb.DiscardPotion => loc.StatusDiscardedPotion,
+            Verb.EndTurn => loc.StatusEndedTurn,
             _ => action.Verb.ToString(),
         };
     }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
 using Sts2AiTeammate;
 
 namespace Sts2AiTeammate.Tests;
@@ -17,6 +19,7 @@ internal static class Program
         TestTeamVotingResolution();
         TestPacing();
         TestCustomBotNamesAndTreasureRelicBans();
+        TestAllTenLocalesComplete();
         Console.WriteLine($"ALL {_passed} Sts2AiTeammate.Tests PASSED.");
         return 0;
     }
@@ -173,5 +176,37 @@ internal static class Program
         // Edge case: 1 relic -> cannot ban the only relic.
         List<int> bans1 = TeammateDecisionLogic.BuildTreasureRelicBans(1, humanVotedRelicIndex: 0);
         Assert(bans1.Count == 0, "Single-relic chest should produce zero bans");
+    }
+
+    private static void TestAllTenLocalesComplete()
+    {
+        string i18nDir = Path.Combine(AppContext.BaseDirectory, "i18n");
+        string[] expectedLocales = { "deu", "eng", "esp", "fra", "jpn", "kor", "ptb", "rus", "zhs", "zht" };
+        string engPath = Path.Combine(i18nDir, "eng.json");
+        Assert(File.Exists(engPath), "Missing eng.json in test output");
+        var eng = new TeammateStrings(File.ReadAllText(engPath));
+        Assert(eng.Entries.Count >= 65, $"Expected >= 65 keys in eng.json, got {eng.Entries.Count}");
+
+        var placeholderRegex = new Regex(@"\{\d+\}", RegexOptions.Compiled);
+        foreach (string lang in expectedLocales)
+        {
+            string path = Path.Combine(i18nDir, $"{lang}.json");
+            Assert(File.Exists(path), $"Missing locale file {lang}.json");
+            var loc = new TeammateStrings(File.ReadAllText(path), eng);
+            foreach (KeyValuePair<string, string> kv in eng.Entries)
+            {
+                Assert(loc.Entries.TryGetValue(kv.Key, out string? translated) && !string.IsNullOrWhiteSpace(translated),
+                    $"Locale '{lang}' missing or empty key '{kv.Key}'");
+                var engPh = new HashSet<string>();
+                foreach (Match m in placeholderRegex.Matches(kv.Value)) engPh.Add(m.Value);
+                var locPh = new HashSet<string>();
+                foreach (Match m in placeholderRegex.Matches(translated!)) locPh.Add(m.Value);
+                Assert(engPh.SetEquals(locPh), $"Locale '{lang}' key '{kv.Key}' placeholder mismatch");
+            }
+        }
+        // Spot-check Japanese rendering & fallback
+        var jpn = new TeammateStrings(File.ReadAllText(Path.Combine(i18nDir, "jpn.json")), eng);
+        Assert(jpn.LobbyTitle == "AI仲間ロビー", $"Unexpected jpn LobbyTitle: {jpn.LobbyTitle}");
+        Assert(jpn.BotDefaultName(1) == "AI仲間 1", $"Unexpected jpn BotDefaultName: {jpn.BotDefaultName(1)}");
     }
 }

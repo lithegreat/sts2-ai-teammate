@@ -85,7 +85,10 @@ public static class VirtualNetBridge
                 return name;
             }
         }
-        return AiBotIds.FormatName(peerId, null, AiTeammateMod.IsChineseLocale);
+        int slot = AiBotIds.SlotNumber(peerId);
+        return slot >= 1
+            ? TeammateLocalization.Current.BotDefaultName(slot)
+            : TeammateLocalization.Current.LobbyTitle;
     }
 
     public static void SetDisplayName(ulong peerId, string name)

@@ -47,12 +47,14 @@ if not exist "%GAME_DIR%\SlayTheSpire2.exe" (
 set "DEST=%GAME_DIR%\mods\Sts2AiTeammate"
 if not exist "%GAME_DIR%\mods" mkdir "%GAME_DIR%\mods"
 if not exist "%DEST%" mkdir "%DEST%"
+if not exist "%DEST%\data\i18n" mkdir "%DEST%\data\i18n"
 
 echo Installing Sts2AiTeammate add-on into "%DEST%" ...
 copy /Y "%MOD_SRC%Sts2AiTeammate.dll" "%DEST%\" >nul
 copy /Y "%MOD_SRC%Sts2AiTeammate.json" "%DEST%\" >nul
 if exist "%MOD_SRC%THIRD_PARTY_NOTICES.md" copy /Y "%MOD_SRC%THIRD_PARTY_NOTICES.md" "%DEST%\" >nul
 if exist "%MOD_SRC%LICENSE" copy /Y "%MOD_SRC%LICENSE" "%DEST%\" >nul
+if exist "%MOD_SRC%data\i18n\*.json" copy /Y "%MOD_SRC%data\i18n\*.json" "%DEST%\data\i18n\" >nul
 
 rem Remove any legacy standalone copies so Sts2AiAutoPlay remains the single source of shared DLLs & models.
 if exist "%DEST%\Sts2Rl.Inference.dll" del /Q "%DEST%\Sts2Rl.Inference.dll"

@@ -152,12 +152,11 @@ public static class LobbyBotController
         LoadRunLobby? loadLobby = __instance._runLobby;
         Callable.From(() =>
         {
-            bool zh = AiTeammateMod.IsChineseLocale;
             foreach (SerializablePlayer sp in savedBots)
             {
                 try
                 {
-                    string display = ResolveBotDisplayName(sp.NetId, sp.CharacterId?.Entry, zh);
+                    string display = ResolveBotDisplayName(sp.NetId, sp.CharacterId?.Entry);
                     VirtualNetBridge.ConnectBot(host, sp.NetId, display);
                     if (loadLobby != null)
                     {
@@ -191,7 +190,7 @@ public static class LobbyBotController
 
         const HudStyle style = HudStyle.Spire;
         string lang = AiTeammateMod.GameLanguage;
-        bool zh = AiTeammateMod.IsChineseLocale;
+        TeammateStrings loc = TeammateLocalization.For(lang);
         Color accent = HudTheme.GetModeAccent(AiModMode.AutoFullRun, style);
 
         var panel = new PanelContainer
@@ -227,7 +226,7 @@ public static class LobbyBotController
         };
         var title = new Label
         {
-            Text = zh ? "AI 队友大厅" : "AI Teammates",
+            Text = loc.LobbyTitle,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
@@ -278,9 +277,9 @@ public static class LobbyBotController
 
         _addButton = new Button
         {
-            Text = zh ? "+ 添加 AI 队友" : "+ Add AI Teammate",
+            Text = loc.LobbyAddBtn,
             CustomMinimumSize = new Vector2(0, 32),
-            TooltipText = zh ? "向当前多人房间加入一名 SpireNet AI 队友（最多 4 人同队）" : "Add a SpireNet AI teammate to the lobby (up to 4 players total)",
+            TooltipText = loc.LobbyAddTip,
         };
         HudTheme.ApplyStepButtonStyle(_addButton, style);
         _addButton.Pressed += OnAddBotPressed;
@@ -298,7 +297,7 @@ public static class LobbyBotController
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 28),
-            TooltipText = zh ? "切换地图选路与共享事件投票策略：跟票（随你选）或 AI 自主投票" : "Toggle map & shared event voting: Follow your vote or let AI vote independently",
+            TooltipText = loc.LobbyVoteTip,
         };
         _voteToggleButton.Pressed += () =>
         {
@@ -312,7 +311,7 @@ public static class LobbyBotController
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 28),
-            TooltipText = zh ? "AI 出牌间隔（0.10s–2.50s）：左键变慢，右键变快" : "AI action delay (0.10s–2.50s): Left-click slower, Right-click faster",
+            TooltipText = loc.LobbySpeedTip,
         };
         HudTheme.ApplyToolbarButtonStyle(_speedToggleButton, style);
         _speedToggleButton.Pressed += () =>
@@ -376,8 +375,7 @@ public static class LobbyBotController
             ? unused[Rng.Next(unused.Count)]
             : characters[Rng.Next(characters.Count)];
 
-        bool zh = AiTeammateMod.IsChineseLocale;
-        string displayName = ResolveBotDisplayName(botId, chosen.Id.Entry, zh);
+        string displayName = ResolveBotDisplayName(botId, chosen.Id.Entry);
 
         try
         {
@@ -415,8 +413,7 @@ public static class LobbyBotController
         }
         BotCharacters[botId] = next;
 
-        bool zh = AiTeammateMod.IsChineseLocale;
-        string displayName = ResolveBotDisplayName(botId, next.Id.Entry, zh);
+        string displayName = ResolveBotDisplayName(botId, next.Id.Entry);
         VirtualNetBridge.SetDisplayName(botId, displayName);
 
         try
@@ -464,7 +461,8 @@ public static class LobbyBotController
             return;
         }
         StartRunLobby? lobby = _activeStartLobby;
-        bool zh = AiTeammateMod.IsChineseLocale;
+        string lang = AiTeammateMod.GameLanguage;
+        TeammateStrings loc = TeammateLocalization.For(lang);
 
         int total = lobby?.Players.Count ?? 1;
         int bots = lobby?.Players.Count(p => AiBotIds.IsBotId(p.id)) ?? 0;
@@ -472,11 +470,9 @@ public static class LobbyBotController
         if (_headerStatusLabel != null)
         {
             string modelNote = AiTeammateMod.IsModelReady
-                ? (zh ? $"模型已就绪 ({AiTeammateMod.ActiveModelName})" : $"Model ready ({AiTeammateMod.ActiveModelName})")
-                : (zh ? "正在加载 COOP.snm..." : "Loading COOP.snm...");
-            _headerStatusLabel.Text = zh
-                ? $"队伍 {total}/{_maxPlayers}（AI 队友 {bots}） · {modelNote}"
-                : $"Party {total}/{_maxPlayers} (AI: {bots}) · {modelNote}";
+                ? loc.LobbyModelReady(AiTeammateMod.ActiveModelName)
+                : loc.LobbyModelLoading;
+            _headerStatusLabel.Text = loc.LobbyPartyStatus(total, _maxPlayers, bots, modelNote);
         }
 
         if (_addButton != null)
@@ -487,16 +483,13 @@ public static class LobbyBotController
         if (_voteToggleButton != null)
         {
             bool follow = AiTeammateMod.Preferences.VotingMode == TeammateVotingMode.FollowHuman;
-            _voteToggleButton.Text = zh
-                ? (follow ? "投票: 跟票" : "投票: AI 自主")
-                : (follow ? "Vote: Follow" : "Vote: AI Auto");
+            _voteToggleButton.Text = follow ? loc.LobbyVoteFollow : loc.LobbyVoteAi;
             HudTheme.ApplyToggleStyle(_voteToggleButton, follow, HudStyle.Spire);
         }
 
         if (_speedToggleButton != null)
         {
-            float sec = AiTeammateMod.Preferences.ActionDelaySeconds;
-            _speedToggleButton.Text = zh ? $"出牌: {sec:0.00}s" : $"Pace: {sec:0.00}s";
+            _speedToggleButton.Text = loc.LobbySpeed(AiTeammateMod.Preferences.ActionDelaySeconds);
         }
 
         foreach (Node child in _botListBox.GetChildren())
@@ -509,7 +502,6 @@ public static class LobbyBotController
             return;
         }
 
-        string lang = AiTeammateMod.GameLanguage;
         List<CharacterModel> allChars = GetSupportedCharacters();
         foreach (StartRunLobbyPlayer p in lobby.Players)
         {
@@ -533,11 +525,11 @@ public static class LobbyBotController
             var nameInput = new LineEdit
             {
                 Text = customName,
-                PlaceholderText = AiBotIds.FormatName(botId, null, zh),
+                PlaceholderText = loc.BotDefaultName(Math.Max(1, slot)),
                 MaxLength = 24,
                 CustomMinimumSize = new Vector2(106, 26),
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                TooltipText = zh ? "自定义该 AI 队友的名称（回车或移出保存，留空恢复默认）" : "Custom name for this AI teammate (Enter/blur to save; blank for default)",
+                TooltipText = loc.LobbyNameTip,
             };
             nameInput.AddThemeFontSizeOverride("font_size", 11);
             nameInput.AddThemeStyleboxOverride("normal", HudTheme.CreateInfoStyle(HudStyle.Spire, radius: 4, padX: 6, padY: 2));
@@ -554,13 +546,13 @@ public static class LobbyBotController
             var charDropdown = new OptionButton
             {
                 CustomMinimumSize = new Vector2(102, 26),
-                TooltipText = zh ? "选择该 AI 队友使用的角色" : "Choose this AI teammate's character",
+                TooltipText = loc.LobbyCharTip,
             };
             int selectedIdx = 0;
             for (int c = 0; c < allChars.Count; c++)
             {
                 CharacterModel cm = allChars[c];
-                charDropdown.AddItem(ShortCharacterLabel(cm.Id.Entry, zh), c);
+                charDropdown.AddItem(LocalizedCharacterTitle(cm), c);
                 if (string.Equals(cm.Id.Entry, charEntry, StringComparison.OrdinalIgnoreCase))
                 {
                     selectedIdx = c;
@@ -585,7 +577,7 @@ public static class LobbyBotController
             {
                 Text = "×",
                 CustomMinimumSize = new Vector2(28, 26),
-                TooltipText = zh ? "从房间移除该 AI 队友" : "Remove this AI teammate from the lobby",
+                TooltipText = loc.LobbyRemoveTip,
             };
             HudTheme.ApplyHeaderButtonStyle(rmBtn, HudStyle.Spire, fontSize: 12);
             rmBtn.Pressed += () => RemoveBot(botId);
@@ -708,7 +700,7 @@ public static class LobbyBotController
         return list;
     }
 
-    public static string ResolveBotDisplayName(ulong botId, string? characterEntry, bool zh)
+    public static string ResolveBotDisplayName(ulong botId, string? characterEntry)
     {
         int slot = AiBotIds.SlotNumber(botId);
         string? custom = slot >= 1 ? AiTeammateMod.Preferences.GetCustomBotName(slot) : null;
@@ -716,7 +708,11 @@ public static class LobbyBotController
         {
             return custom;
         }
-        return AiBotIds.FormatName(botId, ShortCharacterLabel(characterEntry, zh), zh);
+        TeammateStrings loc = TeammateLocalization.Current;
+        string? charTitle = LocalizedCharacterTitleByEntry(characterEntry);
+        return string.IsNullOrWhiteSpace(charTitle)
+            ? loc.BotDefaultName(Math.Max(1, slot))
+            : loc.BotDefaultNameWithChar(Math.Max(1, slot), charTitle);
     }
 
     private static void ApplyCustomBotName(ulong botId, int slot, string charEntry, string rawText)
@@ -724,8 +720,7 @@ public static class LobbyBotController
         AiTeammateMod.Preferences.SetCustomBotName(slot, rawText);
         AiTeammateMod.SavePreferences();
 
-        bool zh = AiTeammateMod.IsChineseLocale;
-        string effective = ResolveBotDisplayName(botId, charEntry, zh);
+        string effective = ResolveBotDisplayName(botId, charEntry);
         VirtualNetBridge.SetDisplayName(botId, effective);
 
         // Immediately update the live lobby nameplate label without triggering character-switch shake.
@@ -744,21 +739,34 @@ public static class LobbyBotController
         }
     }
 
-    public static string ShortCharacterLabel(string? entry, bool zh)
+    /// <summary>Reads the game's native localized character title across all STS2 languages.</summary>
+    public static string LocalizedCharacterTitle(CharacterModel cm)
+    {
+        try
+        {
+            string? title = cm.Title?.GetFormattedText();
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                return title;
+            }
+        }
+        catch { }
+        return cm.Id?.Entry ?? "?";
+    }
+
+    private static string? LocalizedCharacterTitleByEntry(string? entry)
     {
         if (string.IsNullOrWhiteSpace(entry))
         {
-            return zh ? "随机" : "Random";
+            return null;
         }
-        return entry.ToUpperInvariant() switch
+        foreach (CharacterModel cm in ModelDb.AllCharacters)
         {
-            "IRONCLAD" => zh ? "铁甲战士" : "Ironclad",
-            "SILENT" => zh ? "静默猎手" : "Silent",
-            "DEFECT" => zh ? "故障机器人" : "Defect",
-            "REGENT" => zh ? "储君" : "Regent",
-            "NECROBINDER" => zh ? "亡灵契约师" : "Necrobinder",
-            "FOOL" => zh ? "弄臣" : "Fool",
-            _ => entry,
-        };
+            if (cm?.Id != null && string.Equals(cm.Id.Entry, entry, StringComparison.OrdinalIgnoreCase))
+            {
+                return LocalizedCharacterTitle(cm);
+            }
+        }
+        return entry;
     }
 }
