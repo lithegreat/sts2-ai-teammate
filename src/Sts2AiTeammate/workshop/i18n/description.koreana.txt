@@ -1,0 +1,35 @@
+[h1]AI 동료 (1–3명 협동 AI 봇)[/h1]
+
+[b]단일 게임 창[/b]에서 [b]1–3명의 SpireNet AI 동료[/b]와 슬레이 더 스파이어 2 멀티 협동 모드를 즐기세요! 친구와 혼합 로비도 지원합니다.
+
+[b]필수 선행 모드[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI 도우미 & 자동 플레이 (싱글&멀티)[/url] ([b]v0.3.4+[/b])를 함께 구독·활성화하세요. 약 85 KB 초경량 애드온으로 본체 모드의 추론 엔진과 협동 모델을 그대로 공유합니다.
+[b]public-beta 브랜치(v0.115.0 이상)가 필요합니다[/b].
+
+[hr][/hr]
+[h2]주요 기능[/h2]
+[list]
+[*] [b]로비 원클릭 AI 추가[/b]: 멀티 → 호스트 로비에서 1–3명 AI 동료 추가, 6개 캐릭터 선택, 이름 커스터마이징(자동 저장) 지원.
+[*] [b]세이브 자동 재접속 & QuickSL 호환[/b]: 멀티 세이브 로드 시 자동 재접속·준비 완료. [b]QuickSL[/b] 및 [b]RitsuLib[/b] 호환.
+[*] [b]전 구간 협동 플레이[/b]: 전투, 보상, 보물 상자(플레이어 우선 비충돌 유물 투표), 화톳불(MEND 회복), 상점, 이벤트, 지도, 막 보스 진행까지 자동 처리.
+[*] [b]통합 HUD & 수동 지휘[/b]: 본체 HUD에 통합(10개 언어 지원). AI의 손패·포션을 실시간 확인하고 클릭으로 직접 지시할 수 있습니다.
+[/list]
+
+[h2]단축키[/h2]
+[list]
+[*] [b]F6[/b]: AI 동료 일시정지 / 재개
+[/list]
+
+소스 코드: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+
+[hr][/hr]
+[h2]최근 업데이트[/h2]
+[b]v0.1.0[/b]
+[list]
+[*] 첫 정식 출시: 1–3명 AI 동료, 통합 HUD 수동 지휘, 10개 언어, 비충돌 유물 투표, 막 보스 진행, QuickSL 호환.
+[/list]
+
+[hr][/hr]
+[h2]크레딧[/h2]
+[list]
+[*] [url=https://github.com/lithegreat/sts2-ai]STS2 AI Helper & Auto-Play[/url], SpireNet / spire-advisor (YuuLuo, MIT), SpireNet-Universal (plebrother, MIT). GPL-3.0-or-later.
+[/list]

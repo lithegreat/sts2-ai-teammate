@@ -1,0 +1,35 @@
+[h1]AI 味方（1〜3人の協力AIボット）[/h1]
+
+[b]1つのゲームウィンドウ[/b]で [b]1〜3人の SpireNet AI 味方[/b]と『Slay the Spire 2』のマルチ協力プレイを楽しめます。ホストロビーでフレンドと混成プレイも可能です。
+
+[b]必須前提MOD[/b]：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI アシスト＆自動プレイ（ソロ＆マルチ）[/url]（[b]v0.3.4以降[/b]）を有効にしてください。約 85 KB の軽量アドオンで、本体MODの推論エンジンと協力モデルをそのまま共有します。
+[b]public-beta ブランチ（v0.115.0以降）が必要です[/b]。
+
+[hr][/hr]
+[h2]主な機能[/h2]
+[list]
+[*] [b]ロビーでワンクリック追加[/b]：マルチ→ホスト画面の右上パネルから 1〜3人の AI 味方を追加、全6キャラ切替・名前変更（自動保存）が可能。
+[*] [b]ロード自動再参加＆QuickSL対応[/b]：マルチセーブの再開時に自動で再参加・準備完了。[b]QuickSL[/b]・[b]RitsuLib[/b] にも対応。
+[*] [b]全シーン完全対応[/b]：戦闘・報酬・宝箱（人間優先で被らないレリック投票）・休憩（MEND回復）・ショップ・イベント・マップ・章ボス進行まで自動対応。
+[*] [b]統合HUD＆手動指示[/b]：本体HUD内に統合（10言語対応）。AIの手札・ポーションを確認してクリックで手動指示でき、投票追従・戦闘ペース切替もワンクリック。
+[/list]
+
+[h2]ショートカット[/h2]
+[list]
+[*] [b]F6[/b]：AI味方の一時停止／再開
+[/list]
+
+ソースコード：[url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+
+[hr][/hr]
+[h2]最近の更新[/h2]
+[b]v0.1.0[/b]
+[list]
+[*] 初回リリース：1〜3人の AI 味方追加、統合HUD手動指示、10言語対応、宝箱レリック譲り合い投票、章ボス進行、QuickSL対応。
+[/list]
+
+[hr][/hr]
+[h2]クレジット[/h2]
+[list]
+[*] [url=https://github.com/lithegreat/sts2-ai]STS2 AI Helper & Auto-Play[/url]・SpireNet / spire-advisor（YuuLuo, MIT）・SpireNet-Universal（plebrother, MIT）を利用。GPL-3.0-or-later。
+[/list]

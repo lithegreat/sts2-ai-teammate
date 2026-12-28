@@ -1,0 +1,52 @@
+{
+  "english": {
+    "title": "AI Teammate (1-3 Co-op Bots)",
+    "descriptionFile": "description.english.txt",
+    "changeNote": "- Initial release: add 1-3 SpireNet AI teammates in a single window or mixed with friends\n- Unified HUD integration with live AI hand/potion commanding, 10-language i18n, non-stealing treasure voting, Act Boss progression, and QuickSL compatibility"
+  },
+  "schinese": {
+    "title": "AI 魔王护（1-3名联机AI队友）",
+    "descriptionFile": "description.schinese.txt",
+    "changeNote": "- 首个正式版：支持单窗口添加 1–3 名 SpireNet AI 队友，或与真人好友混排\n- 统一嵌入主 Mod 面板，支持 AI 手牌/药水手动指挥、10 国语言、不抢人宝箱遗物投票、幕末 Boss 过幕投票与 QuickSL 兼容"
+  },
+  "tchinese": {
+    "title": "AI 魔王護（1-3名連線AI隊友）",
+    "descriptionFile": "description.tchinese.txt",
+    "changeNote": "- 首次正式發布：單視窗新增 1–3 名 SpireNet AI 隊友，支援與好友混排\n- 整合主 Mod 面板，支援手牌/藥水手動指揮、10 國語言、不搶人遺物投票與 QuickSL 相容"
+  },
+  "japanese": {
+    "title": "AI 味方（1-3人の協力AIボット）",
+    "descriptionFile": "description.japanese.txt",
+    "changeNote": "- 初回リリース：1〜3人の SpireNet AI 味方を単一ウィンドウまたはフレンド混成で追加\n- 統合HUD手動指示、10言語対応、宝箱レリック譲り合い投票、章ボス進行、QuickSL対応"
+  },
+  "koreana": {
+    "title": "AI 동료 (1-3명 협동 AI 봇)",
+    "descriptionFile": "description.koreana.txt",
+    "changeNote": "- 첫 정식 출시: 단일 창 또는 친구 혼합 로비에 1–3명 SpireNet AI 동료 추가\n- 통합 HUD 수동 지휘, 10개 언어, 비충돌 유물 투표, 막 보스 진행, QuickSL 호환"
+  },
+  "russian": {
+    "title": "ИИ-союзники (1-3 бота для кооператива)",
+    "descriptionFile": "description.russian.txt",
+    "changeNote": "- Первый релиз: 1–3 ИИ-союзника SpireNet в одном окне или в лобби с друзьями\n- Единый HUD с ручными командами, 10 языков, честное голосование за реликвии, переход между актами и QuickSL"
+  },
+  "german": {
+    "title": "KI-Mitspieler (1-3 Koop-Bots)",
+    "descriptionFile": "description.german.txt",
+    "changeNote": "- Erstveröffentlichung: 1–3 SpireNet-KI-Mitspieler in einem Fenster oder mit Freunden\n- Einheitliches HUD mit manueller Steuerung, 10 Sprachen, faires Truhen-Voting, Akt-Wechsel und QuickSL"
+  },
+  "french": {
+    "title": "Alliés IA (1-3 bots coop)",
+    "descriptionFile": "description.french.txt",
+    "changeNote": "- Sortie initiale : 1–3 alliés IA SpireNet dans une seule fenêtre ou avec des amis\n- HUD unifié avec commandes manuelles, 10 langues, vote de reliques sans vol, passage d'acte et QuickSL"
+  },
+  "spanish": {
+    "title": "Compañeros IA (1-3 bots cooperativos)",
+    "descriptionFile": "description.spanish.txt",
+    "changeNote": "- Versión inicial: 1–3 compañeros IA SpireNet en una ventana o con amigos\n- HUD unificado con órdenes manuales, 10 idiomas, votación de reliquias sin robos, cambio de acto y QuickSL"
+  },
+  "brazilian": {
+    "title": "Aliados IA (1-3 bots cooperativos)",
+    "descriptionFile": "description.brazilian.txt",
+    "changeNote": "- Lançamento inicial: 1–3 aliados IA SpireNet em uma janela ou com amigos\n- HUD unificado com comando manual, 10 idiomas, votação justa de relíquias, avanço de ato e QuickSL"
+  }
+}

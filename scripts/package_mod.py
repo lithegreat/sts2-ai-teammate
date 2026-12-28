@@ -13,7 +13,9 @@ CORE_ROOT = REPO_ROOT / "third_party" / "sts2-ai-core"
 MOD_PROJECT = REPO_ROOT / "src" / "Sts2AiTeammate" / "Sts2AiTeammate.csproj"
 AUDIT_PROJECT = CORE_ROOT / "src" / "Sts2Rl.PeAudit" / "Sts2Rl.PeAudit.csproj"
 PUBLICIZER_PROJECT = CORE_ROOT / "tools" / "Publicizer" / "Publicizer.csproj"
+WORKSHOP_SRC_DIR = REPO_ROOT / "src" / "Sts2AiTeammate" / "workshop"
 DEFAULT_OUT_DIR = REPO_ROOT / "dist" / "Sts2AiTeammate"
+DEFAULT_WORKSHOP_DIR = REPO_ROOT / "dist" / "Sts2AiTeammate_Workshop"
 
 INSTALL_BAT = r"""@echo off
 setlocal
@@ -62,7 +64,7 @@ if exist "%DEST%\Sts2Rl.SpireObs.dll" del /Q "%DEST%\Sts2Rl.SpireObs.dll"
 
 echo.
 if not exist "%GAME_DIR%\mods\Sts2AiAutoPlay\Sts2AiAutoPlay.json" (
-    echo [NOTE] Sts2AiTeammate requires "STS2 AI Helper & Auto-Play" (Sts2AiAutoPlay ^>= 0.3.4-rc.2)
+    echo [NOTE] Sts2AiTeammate requires "STS2 AI Helper & Auto-Play" (Sts2AiAutoPlay ^>= 0.3.4)
     echo        installed via Steam Workshop or local mods\Sts2AiAutoPlay\.
     echo.
 )
@@ -71,9 +73,8 @@ echo Usage:
 echo   1. Enable both Sts2AiAutoPlay and Sts2AiTeammate in Slay the Spire 2 Settings.
 echo   2. Open Multiplayer -^> Host (Standard or Load Save).
 echo   3. Click "+ Add AI Teammate" in the top-right AI Teammates lobby panel.
-echo Hotkeys in-run:
-echo   F6  = Pause / Resume AI Teammates
-echo   F11 = Collapse / Expand AI Teammate HUD
+echo Hotkey in-run:
+echo   F6 = Pause / Resume AI Teammates (HUD is unified inside Sts2AiAutoPlay)
 echo.
 pause
 exit /b 0
@@ -138,16 +139,47 @@ def ensure_publicized_dir(explicit: str | None, game_data_dir: Path) -> Path:
     return out_dir.resolve()
 
 
+def build_workshop_workspace(out_dir: Path, workshop_dir: Path) -> None:
+    content_dir = workshop_dir / "content"
+    if content_dir.exists():
+        shutil.rmtree(content_dir)
+    workshop_dir.mkdir(parents=True, exist_ok=True)
+    content_dir.mkdir(parents=True, exist_ok=True)
+
+    for item in out_dir.rglob("*"):
+        if not item.is_file():
+            continue
+        rel = item.relative_to(out_dir)
+        if rel.name.endswith(".bat"):
+            continue
+        dst = content_dir / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, dst)
+
+    for asset in ("description.txt", "image.png", "workshop.json"):
+        src = WORKSHOP_SRC_DIR / asset
+        if src.is_file():
+            shutil.copy2(src, workshop_dir / asset)
+
+    # Seed mod_id.txt from repo if present and workspace does not already have one.
+    repo_mod_id = WORKSHOP_SRC_DIR / "mod_id.txt"
+    ws_mod_id = workshop_dir / "mod_id.txt"
+    if repo_mod_id.is_file() and not ws_mod_id.is_file():
+        shutil.copy2(repo_mod_id, ws_mod_id)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-dir", help="Path to game folder or data_sts2_windows_x86_64 containing sts2.dll")
     parser.add_argument("--publicized-dir", help="Path to directory containing compile-time publicized sts2.dll")
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="Output directory")
+    parser.add_argument("--workshop-dir", default=str(DEFAULT_WORKSHOP_DIR), help="Steam Workshop workspace directory")
     args = parser.parse_args()
 
     game_data_dir = find_game_data_dir(args.game_dir)
     pub_dir = ensure_publicized_dir(args.publicized_dir, game_data_dir)
     out_dir = Path(args.out_dir).resolve()
+    workshop_dir = Path(args.workshop_dir).resolve()
 
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -167,7 +199,9 @@ def main() -> None:
 
     # Run Steam Workshop Rules 1-5 PE metadata self-audit on Sts2AiTeammate.dll.
     run(["dotnet", "run", "--project", str(AUDIT_PROJECT), "-c", "Release", "--", str(out_dir)])
+    build_workshop_workspace(out_dir, workshop_dir)
     print(f"Packaged lightweight Sts2AiTeammate add-on successfully -> {out_dir}")
+    print(f"Steam Workshop workspace ready -> {workshop_dir}")
 
 
 if __name__ == "__main__":

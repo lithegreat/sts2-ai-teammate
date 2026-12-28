@@ -1,0 +1,35 @@
+[h1]Compañeros IA (1–3 bots cooperativos)[/h1]
+
+Juega al cooperativo de Slay the Spire 2 con [b]1–3 compañeros IA de SpireNet[/b] en una sola ventana, o mézclalos con amigos reales en tu sala.
+
+[b]Mod obligatorio[/b]: activa [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]Asistente IA y Juego Automático (Solo y Cooperativo)[/url] ([b]v0.3.4+[/b]). Este complemento ligero (~85 KB) reutiliza su motor y modelo cooperativo sin archivos duplicados.
+[b]Requiere la rama public-beta (juego v0.115.0 o posterior)[/b].
+
+[hr][/hr]
+[h2]Características principales[/h2]
+[list]
+[*] [b]Bots en un clic en la sala[/b]: añade 1–3 compañeros IA, elige entre los 6 personajes y personaliza sus nombres (guardados automáticamente).
+[*] [b]Carga automática y QuickSL[/b]: reconexión automática al cargar partidas cooperativas; compatible con [b]QuickSL[/b] y [b]RitsuLib[/b].
+[*] [b]Cooperativo completo[/b]: combates, recompensas, cofres (sin quitarte tu reliquia), hogueras (curación Mend), tiendas, eventos, mapa y cambio de acto tras jefes.
+[*] [b]HUD unificado y órdenes manuales[/b]: integrado en el HUD principal (10 idiomas). Consulta cartas/pociones de cada IA y da órdenes con un clic.
+[/list]
+
+[h2]Atajo[/h2]
+[list]
+[*] [b]F6[/b]: Pausar / reanudar compañeros IA
+[/list]
+
+Código fuente: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+
+[hr][/hr]
+[h2]Actualizaciones recientes[/h2]
+[b]v0.1.0[/b]
+[list]
+[*] Versión inicial: 1–3 compañeros IA, HUD unificado con órdenes manuales, 10 idiomas, votación de reliquias sin robos, cambio de acto y compatibilidad con QuickSL.
+[/list]
+
+[hr][/hr]
+[h2]Créditos[/h2]
+[list]
+[*] Basado en [url=https://github.com/lithegreat/sts2-ai]STS2 AI Helper & Auto-Play[/url], SpireNet / spire-advisor (YuuLuo, MIT) y SpireNet-Universal (plebrother, MIT). GPL-3.0-or-later.
+[/list]

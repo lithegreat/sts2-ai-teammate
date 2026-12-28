@@ -1,0 +1,12 @@
+{
+  "title": "AI 魔王护（1-3名联机AI队友） | AI Teammate (1-3 Co-op Bots)",
+  "visibility": "friends_only",
+  "changeNote": "Initial release: add 1-3 SpireNet AI teammates in a single window or mixed with friends.",
+  "tags": [
+    "QoL"
+  ],
+  "dependencies": [
+    3858623880
+  ],
+  "contentDescriptors": []
+}

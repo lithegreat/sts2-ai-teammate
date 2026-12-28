@@ -1,0 +1,37 @@
+[h1]AI Teammate (1–3 Co-op Bots)[/h1]
+
+Play Slay the Spire 2 multiplayer co-op with [b]1–3 SpireNet AI teammates[/b] in a single game window — or mix AI bots with real friends in your host lobby!
+
+[b]Prerequisite Mod[/b]: Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI Helper & Auto-Play (Solo & Co-op)[/url] ([b]v0.3.4+[/b]) subscribed and enabled. This lightweight (~85 KB) add-on directly reuses its pure-.NET 9 engine and co-op model with zero duplicate files.
+[b]Requires the public-beta branch (game v0.115.0 or later)[/b].
+
+[hr][/hr]
+[h2]Key Features[/h2]
+[list]
+[*] [b]One-Click Lobby AI Bots[/b]: Open [b]Multiplayer → Host[/b] and add 1–3 AI teammates directly from the top-right Spire panel. Pick any of the 6 characters, customize each bot's name (saved automatically), and start solo + AI in one window or mix with real friends.
+[*] [b]Seamless Save & Load + QuickSL[/b]: Loading a multiplayer save automatically reconnects and readies all saved AI teammates. Includes zero-dependency compatibility with [b]QuickSL[/b] multiplayer fast save/load and [b]RitsuLib[/b].
+[*] [b]Full Co-op Gameplay[/b]: AI teammates independently play cards, use potions, handle mid-combat card selections, claim rewards, open chests with [b]non-stealing shared relic voting[/b] (waits for your pick first), heal you with [b]Mend[/b] at rest sites, shop, vote on events/map, and advance after Act Bosses.
+[*] [b]Unified HUD & Manual Command[/b]: Mounts cleanly inside AI Helper & Auto-Play's HUD panel (with 10-language localization). View live AI hand cards and potions, click to manually order an AI bot's play (with inline target picker and gold ★ AI recommendation tags), switch between [b]Follow Human[/b] and [b]AI Auto[/b] voting, and choose [b]Play Together[/b] or [b]Player First[/b] combat pacing.
+[/list]
+
+[h2]Hotkey[/h2]
+[list]
+[*] [b]F6[/b]: Pause / Resume AI teammates (does not conflict with F7–F10)
+[/list]
+
+Source code & feedback: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+
+[hr][/hr]
+[h2]Recent Updates[/h2]
+[b]v0.1.0[/b]
+[list]
+[*] Initial release: add 1–3 SpireNet AI teammates in a single window or mixed with real friends.
+[*] Unified HUD integration with AI Helper & Auto-Play, live AI hand/potion commanding, 10-language localization, non-stealing treasure relic voting, Act Boss progression, and QuickSL compatibility.
+[/list]
+
+[hr][/hr]
+[h2]Credits[/h2]
+[list]
+[*] Powered by [url=https://github.com/lithegreat/sts2-ai]STS2 AI Helper & Auto-Play[/url], [url=https://github.com/YuuLuo/spirenet]SpireNet[/url] / [url=https://github.com/YuuLuo/spire-advisor]spire-advisor[/url] (YuuLuo, MIT License), and [url=https://github.com/plebrother/spirenet-universal]SpireNet-Universal[/url] (plebrother, MIT License).
+[*] Open source under GPL-3.0-or-later.
+[/list]

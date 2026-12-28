@@ -1,0 +1,35 @@
+[h1]Aliados IA (1–3 bots cooperativos)[/h1]
+
+Jogue o cooperativo de Slay the Spire 2 com [b]1–3 aliados IA SpireNet[/b] em uma única janela — ou misture bots com amigos reais no seu lobby!
+
+[b]Mod obrigatório[/b]: ative [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]Assistente IA e Jogo Automático (Solo e Cooperativo)[/url] ([b]v0.3.4+[/b]). Este complemento leve (~85 KB) reutiliza o motor e o modelo cooperativo sem arquivos duplicados.
+[b]Requer o branch public-beta (jogo v0.115.0 ou superior)[/b].
+
+[hr][/hr]
+[h2]Principais recursos[/h2]
+[list]
+[*] [b]Bots no lobby em um clique[/b]: adicione 1–3 aliados IA, escolha qualquer um dos 6 personagens e personalize os nomes (salvos automaticamente).
+[*] [b]Carregamento automático e QuickSL[/b]: reconexão automática ao carregar saves cooperativos; compatível com [b]QuickSL[/b] e [b]RitsuLib[/b].
+[*] [b]Cooperativo completo[/b]: combates, recompensas, baús (sem roubar sua relíquia), fogueiras (cura Mend), lojas, eventos, mapa e avanço de ato após chefes.
+[*] [b]HUD unificado e comando manual[/b]: integrado ao HUD principal (10 idiomas). Veja cartas/poções dos bots ao vivo e dê comandos com um clique.
+[/list]
+
+[h2]Atalho[/h2]
+[list]
+[*] [b]F6[/b]: Pausar / retomar aliados IA
+[/list]
+
+Código-fonte: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+
+[hr][/hr]
+[h2]Atualizações recentes[/h2]
+[b]v0.1.0[/b]
+[list]
+[*] Lançamento inicial: 1–3 aliados IA, HUD unificado com comando manual, 10 idiomas, votação justa de relíquias, avanço de ato e compatibilidade com QuickSL.
+[/list]
+
+[hr][/hr]
+[h2]Créditos[/h2]
+[list]
+[*] Baseado em [url=https://github.com/lithegreat/sts2-ai]STS2 AI Helper & Auto-Play[/url], SpireNet / spire-advisor (YuuLuo, MIT) e SpireNet-Universal (plebrother, MIT). GPL-3.0-or-later.
+[/list]
