@@ -7,175 +7,65 @@ using Sts2Rl.SpireObs.Ui;
 namespace Sts2AiTeammate;
 
 /// <summary>
-/// Draggable, bilingual (ZH/EN) in-run HUD reusing sts2-ai's native <see cref="HudStyle.Spire"/>
-/// visual system (<see cref="HudTheme"/>): parchment ribbon header (reward_banner.png), torn-edge panel
-/// (reward_panel.png), teal gloss rows (reward_item_button.png), pointed hexagonal buttons
-/// (reward_skip_button.png), warm cream/gold typography, and localized game fonts.
+/// Embedded AI Teammates section mounted directly inside Sts2AiAutoPlay's unified AiModOverlay via
+/// <see cref="HudExtensionRegistry"/> — zero duplicate floating window, drag handle, or ribbon header.
+/// Automatically hides itself (zero height) whenever the active run has no virtual AI teammates.
 /// </summary>
-public sealed class TeammateHudOverlay
+public sealed class TeammateHudOverlay : IHostHudExtension
 {
-    private const HudStyle SpireStyle = HudStyle.Spire;
-    private const float ExpandedWidth = 342f;
-    private const float CollapsedWidth = 248f;
-    private const float ViewportMargin = 14f;
-
-    private CanvasLayer? _layer;
-    private PanelContainer? _panel;
-    private PanelContainer? _headerPanel;
-    private Panel? _statusDot;
-    private Label? _gripLabel;
-    private Label? _titleLabel;
-    private PanelContainer? _badgePanel;
-    private Label? _badgeLabel;
-    private Button? _opacityBtn;
-    private Button? _collapseBtn;
-
-    private PanelContainer? _bodyWell;
-    private TextureRect? _bodyWellBg;
-    private MarginContainer? _bodyMargin;
+    private VBoxContainer? _root;
+    private Label? _sectionHeading;
     private PanelContainer? _alertPanel;
     private Label? _alertLabel;
     private VBoxContainer? _botsBox;
-    private Label? _sectionHeading;
     private Button? _pauseBtn;
     private Button? _voteBtn;
     private Button? _speedBtn;
     private Button? _coopBtn;
-    private Label? _footerLabel;
 
-    private bool _dragging;
-    private bool _hovered;
-    private Vector2 _dragOffset;
-    private string _appliedLang = string.Empty;
+    private HudStyle _hostStyle = HudStyle.Spire;
+    private string _hostLang = "eng";
+    private bool _visible;
+    private bool _registered;
+
+    public string Id => AiTeammateMod.ModId;
 
     public void EnsureAttached()
     {
-        if (_layer != null && GodotObject.IsInstanceValid(_layer))
+        if (_registered)
         {
             return;
         }
-        SceneTree? tree = Engine.GetMainLoop() as SceneTree;
-        Window? root = tree?.Root;
-        if (root == null)
-        {
-            return;
-        }
+        _registered = true;
+        HudExtensionRegistry.Register(this);
+    }
 
-        _layer = new CanvasLayer
+    public Control BuildControl()
+    {
+        _root = new VBoxContainer
         {
-            Name = "Sts2AiTeammateHudLayer",
-            Layer = 115,
+            Name = "Sts2AiTeammateEmbeddedSection",
+            Visible = _visible,
         };
+        _root.AddThemeConstantOverride("separation", 6);
 
-        _panel = new PanelContainer
-        {
-            Name = "Sts2AiTeammateHudPanel",
-            CustomMinimumSize = new Vector2(ExpandedWidth, 0),
-            MouseFilter = Control.MouseFilterEnum.Stop,
-        };
-        _panel.MouseEntered += () => { _hovered = true; UpdateOpacity(); };
-        _panel.MouseExited += () => { _hovered = false; UpdateOpacity(); };
+        _root.AddChild(new HSeparator());
 
-        var outer = new VBoxContainer();
-        outer.AddThemeConstantOverride("separation", 0);
-        _panel.AddChild(outer);
+        _sectionHeading = new Label();
+        _sectionHeading.AddThemeFontSizeOverride("font_size", 11);
+        _root.AddChild(_sectionHeading);
 
-        // --- Draggable ribbon header (matching sts2-ai AiModOverlay) ---
-        _headerPanel = new PanelContainer
-        {
-            MouseFilter = Control.MouseFilterEnum.Stop,
-            MouseDefaultCursorShape = Control.CursorShape.Move,
-        };
-        _headerPanel.GuiInput += OnHeaderGuiInput;
-        outer.AddChild(_headerPanel);
-
-        var headerRow = new HBoxContainer();
-        headerRow.AddThemeConstantOverride("separation", 6);
-        headerRow.MouseFilter = Control.MouseFilterEnum.Pass;
-        _headerPanel.AddChild(headerRow);
-
-        _gripLabel = new Label
-        {
-            Text = "⋮⋮",
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _gripLabel.AddThemeFontSizeOverride("font_size", 11);
-        headerRow.AddChild(_gripLabel);
-
-        var dotCenter = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _statusDot = new Panel
-        {
-            CustomMinimumSize = new Vector2(8, 8),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        dotCenter.AddChild(_statusDot);
-        headerRow.AddChild(dotCenter);
-
-        _titleLabel = new Label
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _titleLabel.AddThemeFontSizeOverride("font_size", 13);
-        headerRow.AddChild(_titleLabel);
-
-        _badgePanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _badgeLabel = new Label
-        {
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _badgeLabel.AddThemeFontSizeOverride("font_size", 10);
-        _badgePanel.AddChild(_badgeLabel);
-        headerRow.AddChild(_badgePanel);
-
-        _opacityBtn = new Button { Text = "◐" };
-        _opacityBtn.Pressed += () =>
-        {
-            AiTeammateMod.Preferences.CycleOpacity();
-            AiTeammateMod.SavePreferences();
-            UpdateOpacity();
-        };
-        headerRow.AddChild(_opacityBtn);
-
-        _collapseBtn = new Button { Text = "−", CustomMinimumSize = new Vector2(22, 22) };
-        _collapseBtn.Pressed += ToggleCollapse;
-        headerRow.AddChild(_collapseBtn);
-
-        // --- Body well (darkened parchment well inside torn-edge reward_panel.png) ---
-        _bodyWell = new PanelContainer { ClipContents = true };
-        outer.AddChild(_bodyWell);
-
-        _bodyWellBg = new TextureRect
-        {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            Modulate = new Color(0.22f, 0.20f, 0.18f, 0.94f),
-        };
-        _bodyWellBg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _bodyWell.AddChild(_bodyWellBg);
-
-        _bodyMargin = new MarginContainer();
-        _bodyWell.AddChild(_bodyMargin);
-
-        var body = new VBoxContainer();
-        body.AddThemeConstantOverride("separation", 7);
-        _bodyMargin.AddChild(body);
-
-        // Toolbar row 1: Pause/Resume (CTA) + Voting Mode toggle
+        // Controls row 1: Pause/Resume (F6) + Voting Mode toggle
         var row1 = new HBoxContainer();
         row1.AddThemeConstantOverride("separation", 6);
-        body.AddChild(row1);
+        _root.AddChild(row1);
 
         _pauseBtn = new Button { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _pauseBtn.Pressed += () =>
         {
             AiTeammateMod.Preferences.Paused = !AiTeammateMod.Preferences.Paused;
             AiTeammateMod.SavePreferences();
-            ApplyTheme(force: true);
+            ApplyTheme();
         };
         row1.AddChild(_pauseBtn);
 
@@ -184,14 +74,14 @@ public sealed class TeammateHudOverlay
         {
             AiTeammateMod.Preferences.CycleVotingMode();
             AiTeammateMod.SavePreferences();
-            ApplyTheme(force: true);
+            ApplyTheme();
         };
         row1.AddChild(_voteBtn);
 
-        // Toolbar row 2: Speed + Combat Cooperation Mode
+        // Controls row 2: Speed + Combat Cooperation Mode
         var row2 = new HBoxContainer();
         row2.AddThemeConstantOverride("separation", 6);
-        body.AddChild(row2);
+        _root.AddChild(row2);
 
         _speedBtn = new Button { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _speedBtn.Pressed += () =>
@@ -209,80 +99,53 @@ public sealed class TeammateHudOverlay
         };
         row2.AddChild(_coopBtn);
 
-        // Alert banner
         _alertPanel = new PanelContainer { Visible = false };
         _alertLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _alertLabel.AddThemeFontSizeOverride("font_size", 11);
         _alertPanel.AddChild(_alertLabel);
-        body.AddChild(_alertPanel);
-
-        // Teammates section
-        _sectionHeading = new Label();
-        _sectionHeading.AddThemeFontSizeOverride("font_size", 11);
-        body.AddChild(_sectionHeading);
+        _root.AddChild(_alertPanel);
 
         _botsBox = new VBoxContainer();
         _botsBox.AddThemeConstantOverride("separation", 4);
-        body.AddChild(_botsBox);
+        _root.AddChild(_botsBox);
 
-        _footerLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        _footerLabel.AddThemeFontSizeOverride("font_size", 10);
-        body.AddChild(_footerLabel);
+        ApplyTheme();
+        return _root;
+    }
 
-        TeammatePreferences prefs = AiTeammateMod.Preferences;
-        float x = prefs.HudX >= 0f ? prefs.HudX : ViewportMargin;
-        float y = prefs.HudY >= 0f ? prefs.HudY : 108f;
-        _panel.Position = new Vector2(x, y);
-
-        _layer.AddChild(_panel);
-        root.AddChild(_layer);
-
-        ApplyTheme(force: true);
-        ApplyCollapse();
-        UpdateOpacity();
+    public void OnHostThemeChanged(HudStyle style, string language)
+    {
+        _hostStyle = style;
+        _hostLang = string.IsNullOrWhiteSpace(language) ? AiTeammateMod.GameLanguage : language;
+        ApplyTheme();
     }
 
     public void SetVisible(bool visible)
     {
-        if (_layer != null && GodotObject.IsInstanceValid(_layer))
+        _visible = visible;
+        if (_root != null && GodotObject.IsInstanceValid(_root))
         {
-            _layer.Visible = visible;
+            _root.Visible = visible;
         }
-    }
-
-    public void ToggleCollapse()
-    {
-        AiTeammateMod.Preferences.HudCollapsed = !AiTeammateMod.Preferences.HudCollapsed;
-        AiTeammateMod.SavePreferences();
-        ApplyCollapse();
-        ApplyTheme(force: true);
     }
 
     public void Refresh(IReadOnlyList<BotStatusSnapshot> bots, string? warningBanner)
     {
-        if (_panel == null || !GodotObject.IsInstanceValid(_panel) || _botsBox == null)
+        if (_root == null || !GodotObject.IsInstanceValid(_root) || _botsBox == null)
         {
             return;
         }
 
-        string lang = AiTeammateMod.GameLanguage;
-        if (!string.Equals(lang, _appliedLang, StringComparison.Ordinal))
-        {
-            ApplyTheme(force: true);
-        }
-
         bool zh = AiTeammateMod.IsChineseLocale;
+        string lang = string.IsNullOrWhiteSpace(_hostLang) ? AiTeammateMod.GameLanguage : _hostLang;
         TeammatePreferences prefs = AiTeammateMod.Preferences;
 
-        if (_titleLabel != null)
+        if (_sectionHeading != null)
         {
-            _titleLabel.Text = zh ? "AI 队友" : "AI Teammates";
-        }
-        if (_badgeLabel != null)
-        {
-            _badgeLabel.Text = prefs.Paused
-                ? (zh ? "暂停" : "PAUSED")
-                : $"{bots.Count} · {AiTeammateMod.ActiveModelName.Replace(".snm", "", StringComparison.OrdinalIgnoreCase)}";
+            string modelTag = AiTeammateMod.ActiveModelName.Replace(".snm", "", StringComparison.OrdinalIgnoreCase);
+            _sectionHeading.Text = zh
+                ? $"AI 队友 ({bots.Count}) · {modelTag}"
+                : $"AI TEAMMATES ({bots.Count}) · {modelTag}";
         }
 
         if (_pauseBtn != null)
@@ -312,16 +175,6 @@ public sealed class TeammateHudOverlay
                 _ => "Play",
             };
         }
-        if (_sectionHeading != null)
-        {
-            _sectionHeading.Text = zh ? "队友实时状态" : "TEAMMATE STATUS";
-        }
-        if (_footerLabel != null)
-        {
-            _footerLabel.Text = zh
-                ? "F6 暂停/继续 · F11 折叠 · 双击标题栏复位"
-                : "F6 Pause/Resume · F11 Collapse · Double-click header reset";
-        }
 
         if (_alertPanel != null && _alertLabel != null)
         {
@@ -342,7 +195,8 @@ public sealed class TeammateHudOverlay
         {
             BotStatusSnapshot b = bots[i];
             var rowPanel = new PanelContainer();
-            HudTheme.ApplyActionRowStyle(rowPanel, isTop: i == 0 && b.Hp > 0, isHovered: false, SpireStyle);
+            // Uniform teal gloss across all AI teammates (never gold #1 highlight on Bot 1).
+            HudTheme.ApplyActionRowStyle(rowPanel, isTop: false, isHovered: false, _hostStyle);
 
             var rowBox = new HBoxContainer();
             rowBox.AddThemeConstantOverride("separation", 6);
@@ -354,8 +208,8 @@ public sealed class TeammateHudOverlay
                 VerticalAlignment = VerticalAlignment.Center,
             };
             nameLbl.AddThemeFontSizeOverride("font_size", 12);
-            nameLbl.AddThemeColorOverride("font_color", HudTheme.GetActionNameColor(SpireStyle, i == 0));
-            HudTheme.ApplyLabelEmphasis(nameLbl, SpireStyle, lang, bold: true, outlineSize: 2);
+            nameLbl.AddThemeColorOverride("font_color", HudTheme.GetActionNameColor(_hostStyle, isTop: false));
+            HudTheme.ApplyLabelEmphasis(nameLbl, _hostStyle, lang, bold: true, outlineSize: 2);
             rowBox.AddChild(nameLbl);
 
             float hpRatio = b.MaxHp > 0 ? (float)b.Hp / b.MaxHp : 0f;
@@ -365,8 +219,8 @@ public sealed class TeammateHudOverlay
                 VerticalAlignment = VerticalAlignment.Center,
             };
             hpLbl.AddThemeFontSizeOverride("font_size", 11);
-            hpLbl.AddThemeColorOverride("font_color", HudTheme.GetWinRateColor(hpRatio, lang, SpireStyle));
-            HudTheme.ApplyLabelEmphasis(hpLbl, SpireStyle, lang, bold: true, outlineSize: 1);
+            hpLbl.AddThemeColorOverride("font_color", HudTheme.GetWinRateColor(hpRatio, lang, _hostStyle));
+            HudTheme.ApplyLabelEmphasis(hpLbl, _hostStyle, lang, bold: true, outlineSize: 1);
             rowBox.AddChild(hpLbl);
 
             var statusLbl = new Label
@@ -378,196 +232,55 @@ public sealed class TeammateHudOverlay
                 ClipText = true,
             };
             statusLbl.AddThemeFontSizeOverride("font_size", 11);
-            statusLbl.AddThemeColorOverride("font_color", HudTheme.GetActionProbColor(SpireStyle, i == 0));
-            HudTheme.ApplyLabelEmphasis(statusLbl, SpireStyle, lang, bold: false, outlineSize: 1);
+            statusLbl.AddThemeColorOverride("font_color", HudTheme.GetActionProbColor(_hostStyle, isTop: false));
+            HudTheme.ApplyLabelEmphasis(statusLbl, _hostStyle, lang, bold: false, outlineSize: 1);
             rowBox.AddChild(statusLbl);
 
             _botsBox.AddChild(rowPanel);
         }
     }
 
-    private void ApplyTheme(bool force)
+    private void ApplyTheme()
     {
-        if (_panel == null || !GodotObject.IsInstanceValid(_panel))
+        if (_root == null || !GodotObject.IsInstanceValid(_root))
         {
             return;
         }
-        string lang = AiTeammateMod.GameLanguage;
-        if (!force && string.Equals(lang, _appliedLang, StringComparison.Ordinal))
-        {
-            return;
-        }
-        _appliedLang = lang;
-
         TeammatePreferences prefs = AiTeammateMod.Preferences;
-        AiModMode visualMode = prefs.Paused ? AiModMode.Off : AiModMode.AutoFullRun;
-        Color accent = HudTheme.GetModeAccent(visualMode, SpireStyle);
+        string lang = string.IsNullOrWhiteSpace(_hostLang) ? AiTeammateMod.GameLanguage : _hostLang;
 
-        _panel.Theme = HudTheme.GetPanelTheme(SpireStyle, lang);
-        _panel.AddThemeStyleboxOverride("panel", HudTheme.CreateMainPanelStyle(SpireStyle, accent, _dragging, prefs.HudCollapsed));
-
-        if (_headerPanel != null)
+        if (_sectionHeading != null)
         {
-            _headerPanel.AddThemeStyleboxOverride("panel", HudTheme.CreateHeaderStyle(SpireStyle, _dragging, prefs.HudCollapsed));
+            _sectionHeading.AddThemeColorOverride("font_color", HudTheme.GetRecHeadingColor(_hostStyle));
+            HudTheme.ApplyLabelEmphasis(_sectionHeading, _hostStyle, lang, bold: true, outlineSize: 2);
         }
-        if (_statusDot != null)
-        {
-            _statusDot.AddThemeStyleboxOverride("panel", HudTheme.CreateStatusDotStyle(SpireStyle, accent));
-        }
-        if (_gripLabel != null)
-        {
-            _gripLabel.AddThemeColorOverride("font_color", HudTheme.GetGripColor(SpireStyle));
-        }
-        if (_titleLabel != null)
-        {
-            _titleLabel.AddThemeColorOverride("font_color", HudTheme.GetHeaderTitleColor(SpireStyle));
-            HudTheme.ApplyLabelEmphasis(_titleLabel, SpireStyle, lang, bold: true, outlineSize: 3, bannerTone: true);
-        }
-        if (_badgePanel != null && _badgeLabel != null)
-        {
-            _badgePanel.AddThemeStyleboxOverride("panel", HudTheme.CreatePillStyle(SpireStyle, accent));
-            _badgeLabel.AddThemeColorOverride("font_color", HudTheme.GetHeaderTitleColor(SpireStyle));
-            HudTheme.ApplyLabelEmphasis(_badgeLabel, SpireStyle, lang, bold: true, outlineSize: 2, bannerTone: true);
-        }
-        if (_opacityBtn != null)
-        {
-            HudTheme.ApplyHeaderButtonStyle(_opacityBtn, SpireStyle, fontSize: 10);
-        }
-        if (_collapseBtn != null)
-        {
-            HudTheme.ApplyCollapseButtonStyle(_collapseBtn, SpireStyle);
-        }
-
-        if (_bodyWell != null)
-        {
-            _bodyWell.AddThemeStyleboxOverride("panel", HudTheme.CreateBodyWellStyle(SpireStyle));
-        }
-        if (_bodyWellBg != null)
-        {
-            Texture2D? panelTex = HudTheme.GetRewardPanelTexture();
-            _bodyWellBg.Texture = panelTex;
-            _bodyWellBg.Visible = panelTex != null;
-        }
-        if (_bodyMargin != null)
-        {
-            (int l, int r, int t, int b) = HudTheme.GetBodyMargins(SpireStyle);
-            _bodyMargin.AddThemeConstantOverride("margin_left", l);
-            _bodyMargin.AddThemeConstantOverride("margin_right", r);
-            _bodyMargin.AddThemeConstantOverride("margin_top", t);
-            _bodyMargin.AddThemeConstantOverride("margin_bottom", b);
-        }
-
         if (_pauseBtn != null)
         {
             if (prefs.Paused)
             {
-                HudTheme.ApplyStepButtonStyle(_pauseBtn, SpireStyle);
+                HudTheme.ApplyStepButtonStyle(_pauseBtn, _hostStyle);
             }
             else
             {
-                HudTheme.ApplyToolbarButtonStyle(_pauseBtn, SpireStyle);
+                HudTheme.ApplyToolbarButtonStyle(_pauseBtn, _hostStyle);
             }
         }
         if (_voteBtn != null)
         {
-            HudTheme.ApplyToggleStyle(_voteBtn, prefs.VotingMode == TeammateVotingMode.FollowHuman, SpireStyle);
+            HudTheme.ApplyToggleStyle(_voteBtn, prefs.VotingMode == TeammateVotingMode.FollowHuman, _hostStyle);
         }
         if (_speedBtn != null)
         {
-            HudTheme.ApplyToolbarButtonStyle(_speedBtn, SpireStyle);
+            HudTheme.ApplyToolbarButtonStyle(_speedBtn, _hostStyle);
         }
         if (_coopBtn != null)
         {
-            HudTheme.ApplyToolbarButtonStyle(_coopBtn, SpireStyle);
+            HudTheme.ApplyToolbarButtonStyle(_coopBtn, _hostStyle);
         }
-
         if (_alertPanel != null && _alertLabel != null)
         {
-            _alertPanel.AddThemeStyleboxOverride("panel", HudTheme.CreateBannerStyle(SpireStyle, isError: false));
-            _alertLabel.AddThemeColorOverride("font_color", HudTheme.GetBannerTextColor(SpireStyle, isError: false));
-        }
-        if (_sectionHeading != null)
-        {
-            _sectionHeading.AddThemeColorOverride("font_color", HudTheme.GetRecHeadingColor(SpireStyle));
-            HudTheme.ApplyLabelEmphasis(_sectionHeading, SpireStyle, lang, bold: true, outlineSize: 2);
-        }
-        if (_footerLabel != null)
-        {
-            _footerLabel.AddThemeColorOverride("font_color", HudTheme.GetFooterColor(SpireStyle));
-        }
-    }
-
-    private void ApplyCollapse()
-    {
-        bool collapsed = AiTeammateMod.Preferences.HudCollapsed;
-        if (_bodyWell != null && GodotObject.IsInstanceValid(_bodyWell))
-        {
-            _bodyWell.Visible = !collapsed;
-        }
-        if (_panel != null && GodotObject.IsInstanceValid(_panel))
-        {
-            float w = collapsed ? CollapsedWidth : ExpandedWidth;
-            _panel.CustomMinimumSize = new Vector2(w, 0);
-            _panel.Size = new Vector2(w, 0);
-        }
-        if (_collapseBtn != null && GodotObject.IsInstanceValid(_collapseBtn))
-        {
-            _collapseBtn.Text = collapsed ? "+" : "−";
-        }
-    }
-
-    private void UpdateOpacity()
-    {
-        if (_panel == null || !GodotObject.IsInstanceValid(_panel))
-        {
-            return;
-        }
-        float alpha = (_hovered || _dragging) ? 1.0f : AiTeammateMod.Preferences.IdleOpacity;
-        _panel.Modulate = new Color(1f, 1f, 1f, alpha);
-    }
-
-    private void OnHeaderGuiInput(InputEvent ev)
-    {
-        if (_panel == null || !GodotObject.IsInstanceValid(_panel))
-        {
-            return;
-        }
-        if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
-        {
-            if (mb.Pressed && mb.DoubleClick)
-            {
-                _dragging = false;
-                _panel.Position = new Vector2(ViewportMargin, 108f);
-                AiTeammateMod.Preferences.HudX = _panel.Position.X;
-                AiTeammateMod.Preferences.HudY = _panel.Position.Y;
-                AiTeammateMod.SavePreferences();
-                ApplyTheme(force: true);
-                return;
-            }
-            if (mb.Pressed)
-            {
-                _dragging = true;
-                _dragOffset = _panel.GetGlobalMousePosition() - _panel.Position;
-                ApplyTheme(force: true);
-                UpdateOpacity();
-            }
-            else if (_dragging)
-            {
-                _dragging = false;
-                AiTeammateMod.Preferences.HudX = _panel.Position.X;
-                AiTeammateMod.Preferences.HudY = _panel.Position.Y;
-                AiTeammateMod.SavePreferences();
-                ApplyTheme(force: true);
-                UpdateOpacity();
-            }
-        }
-        else if (ev is InputEventMouseMotion && _dragging)
-        {
-            Vector2 next = _panel.GetGlobalMousePosition() - _dragOffset;
-            Vector2 vp = _panel.GetViewportRect().Size;
-            next.X = Math.Clamp(next.X, ViewportMargin, Math.Max(ViewportMargin, vp.X - _panel.Size.X - ViewportMargin));
-            next.Y = Math.Clamp(next.Y, ViewportMargin, Math.Max(ViewportMargin, vp.Y - _panel.Size.Y - ViewportMargin));
-            _panel.Position = next;
+            _alertPanel.AddThemeStyleboxOverride("panel", HudTheme.CreateBannerStyle(_hostStyle, isError: false));
+            _alertLabel.AddThemeColorOverride("font_color", HudTheme.GetBannerTextColor(_hostStyle, isError: false));
         }
     }
 }

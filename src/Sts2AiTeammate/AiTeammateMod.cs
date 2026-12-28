@@ -44,7 +44,6 @@ public static class AiTeammateMod
     private static string _loadError = string.Empty;
 
     private static bool _prevF6;
-    private static bool _prevF11;
     private static long _lastHudRefreshMs;
 
     public static TeammatePreferences Preferences { get; private set; } = new();
@@ -99,6 +98,7 @@ public static class AiTeammateMod
             InstallSpireObsSubsystem(_storage, _sharedAssetStorage);
 
             _hud = new TeammateHudOverlay();
+            _hud.EnsureAttached();
             Callable.From(() => { _ = MainLoopAsync(); }).CallDeferred();
             GD.Print("[Sts2AiTeammate] Initialized successfully (reusing Sts2AiAutoPlay assets & engine).");
         }
@@ -310,13 +310,6 @@ public static class AiTeammateMod
             SavePreferences();
         }
         _prevF6 = f6;
-
-        bool f11 = Input.IsKeyPressed(Key.F11);
-        if (f11 && !_prevF11)
-        {
-            _hud?.ToggleCollapse();
-        }
-        _prevF11 = f11;
     }
 
     private static void TickRun(long nowMs)

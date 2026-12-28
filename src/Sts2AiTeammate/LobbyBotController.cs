@@ -211,20 +211,31 @@ public static class LobbyBotController
         outer.AddThemeConstantOverride("separation", 0);
         panel.AddChild(outer);
 
-        var header = new PanelContainer();
+        var header = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0f, HudTheme.GetRibbonBannerMetrics(isCollapsed: false).MinHeight),
+        };
         header.AddThemeStyleboxOverride("panel", HudTheme.CreateHeaderStyle(style, isDragging: false, isCollapsed: false));
         outer.AddChild(header);
 
+        var headerRow = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
         var title = new Label
         {
             Text = zh ? "AI 队友大厅" : "AI Teammates",
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
         };
         title.AddThemeFontSizeOverride("font_size", 15);
         title.AddThemeColorOverride("font_color", HudTheme.GetHeaderTitleColor(style));
         HudTheme.ApplyLabelEmphasis(title, style, lang, bold: true, outlineSize: 3, bannerTone: true);
-        header.AddChild(title);
+        headerRow.AddChild(title);
+        headerRow.SortChildren += () => HudTheme.ApplyRibbonHeaderLayout(header, new Control[] { title }, style, isCollapsed: false);
+        header.AddChild(headerRow);
 
         var bodyWell = new PanelContainer { ClipContents = true };
         bodyWell.AddThemeStyleboxOverride("panel", HudTheme.CreateBodyWellStyle(style));
@@ -392,22 +403,13 @@ public static class LobbyBotController
         RefreshLobbyUi();
     }
 
-    private static void CycleBotCharacter(ulong botId)
+    private static void SetBotCharacter(ulong botId, CharacterModel next)
     {
         NetHostGameService? host = _lobbyHost;
         if (host == null)
         {
             return;
         }
-        List<CharacterModel> characters = GetSupportedCharacters();
-        if (characters.Count == 0)
-        {
-            return;
-        }
-        int curIdx = BotCharacters.TryGetValue(botId, out CharacterModel? cur)
-            ? characters.FindIndex(c => c.Id.Equals(cur.Id))
-            : -1;
-        CharacterModel next = characters[(curIdx + 1) % characters.Count];
         BotCharacters[botId] = next;
 
         bool zh = AiTeammateMod.IsChineseLocale;
@@ -505,7 +507,7 @@ public static class LobbyBotController
         }
 
         string lang = AiTeammateMod.GameLanguage;
-        int rowIndex = 0;
+        List<CharacterModel> allChars = GetSupportedCharacters();
         foreach (StartRunLobbyPlayer p in lobby.Players)
         {
             if (!AiBotIds.IsBotId(p.id))
@@ -516,8 +518,8 @@ public static class LobbyBotController
             string charEntry = p.character?.Id.Entry ?? "IRONCLAD";
 
             var rowPanel = new PanelContainer();
-            HudTheme.ApplyActionRowStyle(rowPanel, isTop: rowIndex == 0, isHovered: false, HudStyle.Spire);
-            rowIndex++;
+            // Uniform teal gloss for every AI teammate row (no #1 gold highlight mismatch).
+            HudTheme.ApplyActionRowStyle(rowPanel, isTop: false, isHovered: false, HudStyle.Spire);
 
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 6);
@@ -530,19 +532,39 @@ public static class LobbyBotController
                 VerticalAlignment = VerticalAlignment.Center,
             };
             label.AddThemeFontSizeOverride("font_size", 12);
-            label.AddThemeColorOverride("font_color", HudTheme.GetActionNameColor(HudStyle.Spire, rowIndex == 1));
+            label.AddThemeColorOverride("font_color", HudTheme.GetActionNameColor(HudStyle.Spire, isTop: false));
             HudTheme.ApplyLabelEmphasis(label, HudStyle.Spire, lang, bold: true, outlineSize: 2);
             row.AddChild(label);
 
-            var charBtn = new Button
+            var charDropdown = new OptionButton
             {
-                Text = ShortCharacterLabel(charEntry, zh) + " ↻",
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0, 26),
             };
-            HudTheme.ApplyToolbarButtonStyle(charBtn, HudStyle.Spire);
-            charBtn.Pressed += () => CycleBotCharacter(botId);
-            row.AddChild(charBtn);
+            int selectedIdx = 0;
+            for (int c = 0; c < allChars.Count; c++)
+            {
+                CharacterModel cm = allChars[c];
+                charDropdown.AddItem(ShortCharacterLabel(cm.Id.Entry, zh), c);
+                if (string.Equals(cm.Id.Entry, charEntry, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedIdx = c;
+                }
+            }
+            if (allChars.Count > 0)
+            {
+                charDropdown.Select(selectedIdx);
+            }
+            HudTheme.ApplyOptionButtonStyle(charDropdown, HudStyle.Spire, fontSize: 11);
+            charDropdown.ItemSelected += idx =>
+            {
+                int i = (int)idx;
+                if (i >= 0 && i < allChars.Count)
+                {
+                    SetBotCharacter(botId, allChars[i]);
+                }
+            };
+            row.AddChild(charDropdown);
 
             var rmBtn = new Button
             {
@@ -592,6 +614,13 @@ public static class LobbyBotController
 
         lobby.RemoveConnectingPlayer(botId);
         lobby.LobbyListener?.PlayerConnected(lobbyPlayer);
+        // NRemoteLobbyPlayerContainer subscribes to StartRunLobby.PlayerConnected event, so invoke it
+        // so the bot's native portrait card and ready badge render immediately in the lobby UI.
+        if (AccessTools.Field(typeof(StartRunLobby), nameof(StartRunLobby.PlayerConnected))?.GetValue(lobby)
+            is Action<StartRunLobbyPlayer> connectedEvent)
+        {
+            connectedEvent.Invoke(lobbyPlayer);
+        }
         return true;
     }
 
