@@ -127,6 +127,45 @@ public static class TeammateDecisionLogic
         return nowMs - lastActionMs >= delayMs;
     }
 
+    /// <summary>
+    /// Computes treasure-relic indices an AI bot should avoid so it never contests the human player's
+    /// chosen relic (and avoids colliding with earlier AI bots' votes whenever uncontested relics exist).
+    /// Always leaves at least one unbanned relic index when <paramref name="relicCount"/> &gt; 0.
+    /// </summary>
+    public static List<int> BuildTreasureRelicBans(
+        int relicCount,
+        int humanVotedRelicIndex,
+        IReadOnlyCollection<int>? otherBotVotedIndices = null)
+    {
+        var bans = new List<int>(4);
+        if (relicCount <= 1)
+        {
+            return bans;
+        }
+
+        if (humanVotedRelicIndex >= 0 && humanVotedRelicIndex < relicCount)
+        {
+            bans.Add(humanVotedRelicIndex);
+        }
+
+        if (otherBotVotedIndices != null)
+        {
+            foreach (int idx in otherBotVotedIndices)
+            {
+                if (bans.Count >= relicCount - 1)
+                {
+                    break;
+                }
+                if (idx >= 0 && idx < relicCount && !bans.Contains(idx))
+                {
+                    bans.Add(idx);
+                }
+            }
+        }
+
+        return bans;
+    }
+
     private static bool Contains(IReadOnlyCollection<int>? set, int value)
     {
         if (set == null || set.Count == 0)

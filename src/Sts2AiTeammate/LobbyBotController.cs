@@ -154,8 +154,7 @@ public static class LobbyBotController
             {
                 try
                 {
-                    string charName = ShortCharacterLabel(sp.CharacterId?.Entry, zh);
-                    string display = AiBotIds.FormatName(sp.NetId, charName, zh);
+                    string display = ResolveBotDisplayName(sp.NetId, sp.CharacterId?.Entry, zh);
                     VirtualNetBridge.ConnectBot(host, sp.NetId, display);
                     if (loadLobby != null)
                     {
@@ -363,7 +362,7 @@ public static class LobbyBotController
             : characters[Rng.Next(characters.Count)];
 
         bool zh = AiTeammateMod.IsChineseLocale;
-        string displayName = AiBotIds.FormatName(botId, ShortCharacterLabel(chosen.Id.Entry, zh), zh);
+        string displayName = ResolveBotDisplayName(botId, chosen.Id.Entry, zh);
 
         try
         {
@@ -413,7 +412,7 @@ public static class LobbyBotController
         BotCharacters[botId] = next;
 
         bool zh = AiTeammateMod.IsChineseLocale;
-        string displayName = AiBotIds.FormatName(botId, ShortCharacterLabel(next.Id.Entry, zh), zh);
+        string displayName = ResolveBotDisplayName(botId, next.Id.Entry, zh);
         VirtualNetBridge.SetDisplayName(botId, displayName);
 
         try
@@ -525,21 +524,31 @@ public static class LobbyBotController
             row.AddThemeConstantOverride("separation", 6);
             rowPanel.AddChild(row);
 
-            var label = new Label
+            int slot = AiBotIds.SlotNumber(botId);
+            string customName = AiTeammateMod.Preferences.GetCustomBotName(slot) ?? string.Empty;
+            var nameInput = new LineEdit
             {
-                Text = AiBotIds.FormatName(botId, null, zh),
-                CustomMinimumSize = new Vector2(82, 0),
-                VerticalAlignment = VerticalAlignment.Center,
+                Text = customName,
+                PlaceholderText = AiBotIds.FormatName(botId, null, zh),
+                MaxLength = 24,
+                CustomMinimumSize = new Vector2(106, 26),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             };
-            label.AddThemeFontSizeOverride("font_size", 12);
-            label.AddThemeColorOverride("font_color", HudTheme.GetActionNameColor(HudStyle.Spire, isTop: false));
-            HudTheme.ApplyLabelEmphasis(label, HudStyle.Spire, lang, bold: true, outlineSize: 2);
-            row.AddChild(label);
+            nameInput.AddThemeFontSizeOverride("font_size", 11);
+            nameInput.AddThemeStyleboxOverride("normal", HudTheme.CreateInfoStyle(HudStyle.Spire, radius: 4, padX: 6, padY: 2));
+            nameInput.AddThemeStyleboxOverride("focus", HudTheme.CreateCardStyle(HudStyle.Spire,
+                bg: new Color(0.14f, 0.13f, 0.11f, 0.96f),
+                border: HudTheme.GetGoldAccent(HudStyle.Spire),
+                radius: 4, padX: 6, padY: 2));
+            nameInput.AddThemeColorOverride("font_color", HudTheme.GetTextPrimary(HudStyle.Spire));
+            nameInput.AddThemeColorOverride("font_placeholder_color", HudTheme.GetTextMuted(HudStyle.Spire));
+            nameInput.TextSubmitted += txt => ApplyCustomBotName(botId, slot, charEntry, txt);
+            nameInput.FocusExited += () => ApplyCustomBotName(botId, slot, charEntry, nameInput.Text);
+            row.AddChild(nameInput);
 
             var charDropdown = new OptionButton
             {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0, 26),
+                CustomMinimumSize = new Vector2(102, 26),
             };
             int selectedIdx = 0;
             for (int c = 0; c < allChars.Count; c++)
@@ -681,6 +690,42 @@ public static class LobbyBotController
             }
         }
         return list;
+    }
+
+    public static string ResolveBotDisplayName(ulong botId, string? characterEntry, bool zh)
+    {
+        int slot = AiBotIds.SlotNumber(botId);
+        string? custom = slot >= 1 ? AiTeammateMod.Preferences.GetCustomBotName(slot) : null;
+        if (!string.IsNullOrWhiteSpace(custom))
+        {
+            return custom;
+        }
+        return AiBotIds.FormatName(botId, ShortCharacterLabel(characterEntry, zh), zh);
+    }
+
+    private static void ApplyCustomBotName(ulong botId, int slot, string charEntry, string rawText)
+    {
+        AiTeammateMod.Preferences.SetCustomBotName(slot, rawText);
+        AiTeammateMod.SavePreferences();
+
+        bool zh = AiTeammateMod.IsChineseLocale;
+        string effective = ResolveBotDisplayName(botId, charEntry, zh);
+        VirtualNetBridge.SetDisplayName(botId, effective);
+
+        // Trigger a character refresh message so NRemoteLobbyPlayer re-reads PlatformUtil.GetPlayerNameRaw immediately.
+        if (_lobbyHost != null && BotCharacters.TryGetValue(botId, out CharacterModel? cm))
+        {
+            try
+            {
+                VirtualNetBridge.SendFromBot(_lobbyHost, botId, new LobbyPlayerChangedCharacterMessage
+                {
+                    character = cm,
+                    isRotatingDread = false,
+                });
+                VirtualNetBridge.SendFromBot(_lobbyHost, botId, new LobbyPlayerSetReadyMessage { ready = true });
+            }
+            catch { }
+        }
     }
 
     public static string ShortCharacterLabel(string? entry, bool zh)

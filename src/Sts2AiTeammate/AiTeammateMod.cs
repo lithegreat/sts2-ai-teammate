@@ -98,6 +98,9 @@ public static class AiTeammateMod
             InstallSpireObsSubsystem(_storage, _sharedAssetStorage);
 
             _hud = new TeammateHudOverlay();
+            _hud.ManualPlayCardRequested += (botId, card, target) => _driver?.QueueManualPlayCard(botId, card, target);
+            _hud.ManualUsePotionRequested += (botId, slot, target) => _driver?.QueueManualUsePotion(botId, slot, target);
+            _hud.ManualEndTurnRequested += botId => _driver?.QueueManualEndTurn(botId);
             _hud.EnsureAttached();
             Callable.From(() => { _ = MainLoopAsync(); }).CallDeferred();
             GD.Print("[Sts2AiTeammate] Initialized successfully (reusing Sts2AiAutoPlay assets & engine).");

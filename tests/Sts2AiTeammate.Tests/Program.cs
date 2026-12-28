@@ -16,6 +16,7 @@ internal static class Program
         TestCombatCoopModes();
         TestTeamVotingResolution();
         TestPacing();
+        TestCustomBotNamesAndTreasureRelicBans();
         Console.WriteLine($"ALL {_passed} Sts2AiTeammate.Tests PASSED.");
         return 0;
     }
@@ -144,5 +145,29 @@ internal static class Program
         Assert(TeammateDecisionLogic.IsPacingReady(nowMs: 100, lastActionMs: 0, delayMs: 400), "First action fires immediately");
         Assert(!TeammateDecisionLogic.IsPacingReady(nowMs: 300, lastActionMs: 100, delayMs: 400), "Wait until delay elapses");
         Assert(TeammateDecisionLogic.IsPacingReady(nowMs: 500, lastActionMs: 100, delayMs: 400), "Ready once delay elapses");
+    }
+
+    private static void TestCustomBotNamesAndTreasureRelicBans()
+    {
+        var prefs = new TeammatePreferences();
+        prefs.SetCustomBotName(1, "  铁哥们  ");
+        prefs.SetCustomBotName(2, "   ");
+        Assert(prefs.GetCustomBotName(1) == "铁哥们", "Custom name should trim whitespace");
+        Assert(prefs.GetCustomBotName(2) == null, "Blank custom name should clear back to default");
+
+        TeammatePreferences reloaded = TeammatePreferences.FromJson(prefs.ToJson());
+        Assert(reloaded.GetCustomBotName(1) == "铁哥们", "Custom bot names must round-trip through JSON");
+
+        // 3 relics: human picked #1, earlier bot picked #0 -> second bot must ban both #1 and #0 (picks #2).
+        List<int> bans3 = TeammateDecisionLogic.BuildTreasureRelicBans(3, humanVotedRelicIndex: 1, otherBotVotedIndices: new[] { 0 });
+        Assert(bans3.Count == 2 && bans3.Contains(1) && bans3.Contains(0), "Bot must avoid human relic and earlier bot relic");
+
+        // Edge case: 2 relics, human picked #0, other bots voted #1 -> never ban all choices (keep #1 unbanned).
+        List<int> bans2 = TeammateDecisionLogic.BuildTreasureRelicBans(2, humanVotedRelicIndex: 0, otherBotVotedIndices: new[] { 1 });
+        Assert(bans2.Count == 1 && bans2[0] == 0, "Must never ban every relic; human relic #0 always stays banned");
+
+        // Edge case: 1 relic -> cannot ban the only relic.
+        List<int> bans1 = TeammateDecisionLogic.BuildTreasureRelicBans(1, humanVotedRelicIndex: 0);
+        Assert(bans1.Count == 0, "Single-relic chest should produce zero bans");
     }
 }

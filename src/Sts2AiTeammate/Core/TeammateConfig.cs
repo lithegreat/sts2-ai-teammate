@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using Sts2Rl.Inference;
 
@@ -34,6 +35,36 @@ public sealed class TeammatePreferences
     public float HudX { get; set; } = -1f;
     public float HudY { get; set; } = -1f;
     public bool Paused { get; set; }
+    public Dictionary<int, string> CustomBotNames { get; set; } = new();
+
+    public string? GetCustomBotName(int oneBasedSlot)
+    {
+        if (CustomBotNames != null && CustomBotNames.TryGetValue(oneBasedSlot, out string? raw))
+        {
+            string trimmed = raw.Trim();
+            if (trimmed.Length > 0)
+            {
+                return trimmed;
+            }
+        }
+        return null;
+    }
+
+    public void SetCustomBotName(int oneBasedSlot, string? name)
+    {
+        CustomBotNames ??= new Dictionary<int, string>();
+        string trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            CustomBotNames.Remove(oneBasedSlot);
+            return;
+        }
+        if (trimmed.Length > 24)
+        {
+            trimmed = trimmed[..24];
+        }
+        CustomBotNames[oneBasedSlot] = trimmed;
+    }
 
     public float IdleOpacity => HudPreferences.GetOpacityAlpha(OpacityPresetIndex);
 
@@ -93,6 +124,7 @@ public sealed class TeammatePreferences
             }
             prefs.SpeedPresetIndex = Math.Clamp(prefs.SpeedPresetIndex, 0, SpeedPresetsMs.Length - 1);
             prefs.OpacityPresetIndex = HudPreferences.NormalizeOpacityLevel(prefs.OpacityPresetIndex);
+            prefs.CustomBotNames ??= new Dictionary<int, string>();
             if (!Enum.IsDefined(prefs.VotingMode))
             {
                 prefs.VotingMode = TeammateVotingMode.FollowHuman;

@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.GameActions;
@@ -34,6 +35,34 @@ using Sts2Rl.SpireObs;
 
 namespace Sts2AiTeammate;
 
+public sealed class BotTargetView
+{
+    public required Creature Creature { get; init; }
+    public required string Label { get; init; }
+    public bool IsEnemy { get; init; }
+}
+
+public sealed class BotHandCardView
+{
+    public required CardModel Card { get; init; }
+    public required int HandIndex { get; init; }
+    public required string Title { get; init; }
+    public required string CostText { get; init; }
+    public bool Playable { get; init; }
+    public bool NeedsTarget { get; init; }
+    public List<BotTargetView> ValidTargets { get; init; } = new();
+}
+
+public sealed class BotPotionView
+{
+    public required PotionModel Potion { get; init; }
+    public required int SlotIndex { get; init; }
+    public required string Title { get; init; }
+    public bool Usable { get; init; }
+    public bool NeedsTarget { get; init; }
+    public List<BotTargetView> ValidTargets { get; init; } = new();
+}
+
 public sealed class BotStatusSnapshot
 {
     public ulong BotId;
@@ -42,14 +71,38 @@ public sealed class BotStatusSnapshot
     public string CharacterId = "";
     public int Hp;
     public int MaxHp;
+    public int Block;
+    public int Energy;
+    public int MaxEnergy;
+    public bool InCombat;
+    public bool EndedTurn;
     public string StatusText = "";
+    public List<BotHandCardView> HandCards = new();
+    public List<BotPotionView> Potions = new();
+}
+
+internal enum ManualCommandKind
+{
+    PlayCard,
+    UsePotion,
+    EndTurn,
+}
+
+internal sealed class ManualBotCommand
+{
+    public required ulong BotId { get; init; }
+    public required ManualCommandKind Kind { get; init; }
+    public CardModel? Card { get; init; }
+    public int PotionSlotIndex { get; init; } = -1;
+    public Creature? Target { get; init; }
 }
 
 /// <summary>
 /// Drives all virtual AI teammate seats in a live multiplayer Host run using SpireNet (COOP.snm):
+///   0. Queued manual player commands (play card, use potion, end turn — works even while paused!).
 ///   1. Pending remote choices (CardReward, CardSelect, Mend target) via RemoteChoiceRouter.
 ///   2. Combat actions (PlayCard, UsePotion, DiscardPotion, EndTurn) respecting CombatCoopMode &amp; pacing.
-///   3. Room decisions (Rewards, Treasure chest + relic vote, Rest + Mend, Shop, Event non-shared/shared).
+///   3. Room decisions (Rewards, Treasure chest + non-stealing relic vote, Rest + Mend, Shop, Event).
 ///   4. Map voting (FollowHuman default or AiIndependent).
 /// </summary>
 public sealed class RemoteSeatDriver
@@ -72,6 +125,7 @@ public sealed class RemoteSeatDriver
     private readonly HashSet<ulong> _shopLeftThisRoom = new();
     private readonly HashSet<ulong> _chestOpenedThisRoom = new();
     private readonly HashSet<CardReward> _skippedCardRewards = new();
+    private readonly Queue<ManualBotCommand> _manualQueue = new();
     private readonly SpireNetCycleGuard _cycleGuard = new();
 
     private RunState? _run;
@@ -83,6 +137,37 @@ public sealed class RemoteSeatDriver
     public RemoteSeatDriver(FrameSource frames)
     {
         _frames = frames;
+    }
+
+    public void QueueManualPlayCard(ulong botId, CardModel card, Creature? target)
+    {
+        _manualQueue.Enqueue(new ManualBotCommand
+        {
+            BotId = botId,
+            Kind = ManualCommandKind.PlayCard,
+            Card = card,
+            Target = target,
+        });
+    }
+
+    public void QueueManualUsePotion(ulong botId, int slotIndex, Creature? target)
+    {
+        _manualQueue.Enqueue(new ManualBotCommand
+        {
+            BotId = botId,
+            Kind = ManualCommandKind.UsePotion,
+            PotionSlotIndex = slotIndex,
+            Target = target,
+        });
+    }
+
+    public void QueueManualEndTurn(ulong botId)
+    {
+        _manualQueue.Enqueue(new ManualBotCommand
+        {
+            BotId = botId,
+            Kind = ManualCommandKind.EndTurn,
+        });
     }
 
     public void ResetForNewRun(RunState? run = null)
@@ -97,6 +182,7 @@ public sealed class RemoteSeatDriver
         _shopLeftThisRoom.Clear();
         _chestOpenedThisRoom.Clear();
         _skippedCardRewards.Clear();
+        _manualQueue.Clear();
         _cycleGuard.Reset();
         RemoteChoiceRouter.ResetForRun();
         SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
@@ -104,6 +190,11 @@ public sealed class RemoteSeatDriver
 
     public List<BotStatusSnapshot> BuildStatusSnapshots(RunState run)
     {
+        CombatManager? cm = CombatManager.Instance;
+        bool inCombat = cm != null && cm.IsInProgress;
+        CombatState? cs = inCombat ? cm!.DebugOnlyGetState() : null;
+        RunManager? rm = RunManager.Instance;
+
         var list = new List<BotStatusSnapshot>(3);
         IReadOnlyList<Player> players = run.Players;
         for (int s = 0; s < players.Count; s++)
@@ -114,7 +205,10 @@ public sealed class RemoteSeatDriver
                 continue;
             }
             _botStatus.TryGetValue(p.NetId, out string? status);
-            list.Add(new BotStatusSnapshot
+            bool endedTurn = inCombat && cm!.IsPlayerReadyToEndTurn(p);
+            PlayerCombatState? pcs = inCombat ? p.PlayerCombatState : null;
+
+            var snap = new BotStatusSnapshot
             {
                 BotId = p.NetId,
                 Seat = s,
@@ -122,8 +216,159 @@ public sealed class RemoteSeatDriver
                 CharacterId = p.Character?.Id.Entry ?? "",
                 Hp = p.Creature.CurrentHp,
                 MaxHp = p.Creature.MaxHp,
+                Block = inCombat ? p.Creature.Block : 0,
+                Energy = pcs?.Energy ?? 0,
+                MaxEnergy = pcs?.MaxEnergy ?? p.MaxEnergy,
+                InCombat = inCombat,
+                EndedTurn = endedTurn,
                 StatusText = status ?? (AiTeammateMod.IsChineseLocale ? "待命" : "Ready"),
-            });
+            };
+
+            if (inCombat && pcs != null && cs != null && p.Creature.IsAlive)
+            {
+                IReadOnlyList<CardModel> hand = pcs.Hand.Cards;
+                for (int i = 0; i < hand.Count; i++)
+                {
+                    CardModel card = hand[i];
+                    var targets = CollectCardTargets(card, p, cs);
+                    bool needsTarget = card.TargetType is TargetType.AnyEnemy or TargetType.AnyAlly;
+                    bool playable = !endedTurn
+                        && (needsTarget ? targets.Count > 0 : card.CanPlayTargeting(null));
+                    string costText = card.EnergyCost.CostsX
+                        ? "X"
+                        : card.EnergyCost.GetAmountToSpend().ToString();
+
+                    snap.HandCards.Add(new BotHandCardView
+                    {
+                        Card = card,
+                        HandIndex = i,
+                        Title = card.Title,
+                        CostText = costText,
+                        Playable = playable,
+                        NeedsTarget = needsTarget,
+                        ValidTargets = targets,
+                    });
+                }
+            }
+
+            IReadOnlyList<PotionModel?> slots = p.PotionSlots;
+            bool beltOpen = p.Creature.IsAlive && p.CanUseOrRemovePotions && (rm == null || !rm.IsPotionUseLocked);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                PotionModel? pot = slots[i];
+                if (pot == null)
+                {
+                    continue;
+                }
+                string title;
+                try
+                {
+                    title = pot.Title.GetFormattedText();
+                }
+                catch
+                {
+                    title = pot.Id.Entry;
+                }
+                bool usageOk = inCombat
+                    ? (pot.Usage is PotionUsage.CombatOnly or PotionUsage.AnyTime)
+                    : pot.Usage == PotionUsage.AnyTime;
+                var targets = CollectPotionTargets(pot, p, cs, inCombat);
+                bool needsTarget = pot.TargetType == TargetType.AnyEnemy
+                    || (pot.TargetType == TargetType.AnyPlayer && pot.CanThrowAtAlly());
+                bool usable = beltOpen
+                    && !pot.IsQueued
+                    && usageOk
+                    && pot.PassesCustomUsabilityCheck
+                    && (!inCombat || !endedTurn)
+                    && (needsTarget ? targets.Count > 0 : pot.IsValidTarget(pot.TargetType is TargetType.Self or TargetType.AnyPlayer ? p.Creature : null));
+
+                snap.Potions.Add(new BotPotionView
+                {
+                    Potion = pot,
+                    SlotIndex = i,
+                    Title = title,
+                    Usable = usable,
+                    NeedsTarget = needsTarget,
+                    ValidTargets = targets,
+                });
+            }
+
+            list.Add(snap);
+        }
+        return list;
+    }
+
+    private static List<BotTargetView> CollectCardTargets(CardModel card, Player owner, CombatState cs)
+    {
+        var list = new List<BotTargetView>(4);
+        if (card.TargetType == TargetType.AnyEnemy)
+        {
+            foreach (Creature e in cs._enemies)
+            {
+                if (e.IsAlive && e.IsHittable && card.CanPlayTargeting(e))
+                {
+                    list.Add(new BotTargetView
+                    {
+                        Creature = e,
+                        Label = $"{e.Name} ({e.CurrentHp}/{e.MaxHp})",
+                        IsEnemy = true,
+                    });
+                }
+            }
+        }
+        else if (card.TargetType == TargetType.AnyAlly)
+        {
+            foreach (Creature a in cs._allies)
+            {
+                if (a.IsPlayer && !ReferenceEquals(a, owner.Creature) && a.IsAlive && card.CanPlayTargeting(a))
+                {
+                    list.Add(new BotTargetView
+                    {
+                        Creature = a,
+                        Label = $"{a.Name} ({a.CurrentHp}/{a.MaxHp})",
+                        IsEnemy = false,
+                    });
+                }
+            }
+        }
+        return list;
+    }
+
+    private static List<BotTargetView> CollectPotionTargets(PotionModel potion, Player owner, CombatState? cs, bool inCombat)
+    {
+        var list = new List<BotTargetView>(4);
+        if (potion.TargetType == TargetType.AnyEnemy && inCombat && cs != null)
+        {
+            foreach (Creature e in cs._enemies)
+            {
+                if (e.IsAlive && e.IsHittable && potion.IsValidTarget(e))
+                {
+                    list.Add(new BotTargetView
+                    {
+                        Creature = e,
+                        Label = $"{e.Name} ({e.CurrentHp}/{e.MaxHp})",
+                        IsEnemy = true,
+                    });
+                }
+            }
+        }
+        else if (potion.TargetType == TargetType.AnyPlayer && potion.CanThrowAtAlly())
+        {
+            IEnumerable<Creature> allies = inCombat && cs != null
+                ? cs._allies.Where(a => a.IsPlayer)
+                : owner.RunState.Players.Select(p => p.Creature);
+            foreach (Creature a in allies)
+            {
+                if (a.IsAlive && potion.IsValidTarget(a))
+                {
+                    list.Add(new BotTargetView
+                    {
+                        Creature = a,
+                        Label = $"{a.Name} ({a.CurrentHp}/{a.MaxHp})",
+                        IsEnemy = false,
+                    });
+                }
+            }
         }
         return list;
     }
@@ -149,9 +394,9 @@ public sealed class RemoteSeatDriver
 
         VirtualNetBridge.EnsureQueueRelayHooked(rm);
 
-        if (prefs.Paused)
+        // Priority 0: Always execute manual player commands immediately (even while AI is paused!).
+        if (_manualQueue.Count > 0 && TryExecuteNextManualCommand(rm, run, host, nowMs))
         {
-            MarkAllBotsStatus(run, AiTeammateMod.IsChineseLocale ? "已暂停 (F6)" : "Paused (F6)");
             return;
         }
 
@@ -160,6 +405,12 @@ public sealed class RemoteSeatDriver
         {
             ResolvePendingRemoteChoice(rm, run, host, model, pending);
             _lastActionMs[pending.Player.NetId] = nowMs;
+            return;
+        }
+
+        if (prefs.Paused)
+        {
+            MarkAllBotsStatus(run, AiTeammateMod.IsChineseLocale ? "已暂停 (F6 · 可手动指挥)" : "Paused (F6 · Manual OK)");
             return;
         }
 
@@ -173,6 +424,84 @@ public sealed class RemoteSeatDriver
 
         // Priority 3: Non-combat rooms & map voting
         StepNonCombat(rm, run, host, model, prefs, nowMs);
+    }
+
+    private bool TryExecuteNextManualCommand(RunManager rm, RunState run, NetHostGameService host, long nowMs)
+    {
+        ManualBotCommand cmd = _manualQueue.Dequeue();
+        Player? bot = null;
+        for (int i = 0; i < run.Players.Count; i++)
+        {
+            if (run.Players[i].NetId == cmd.BotId)
+            {
+                bot = run.Players[i];
+                break;
+            }
+        }
+        if (bot == null || bot.Creature.IsDead)
+        {
+            return false;
+        }
+
+        CombatManager? cm = CombatManager.Instance;
+        bool inCombat = cm != null && cm.IsInProgress;
+        bool zh = AiTeammateMod.IsChineseLocale;
+
+        try
+        {
+            switch (cmd.Kind)
+            {
+                case ManualCommandKind.PlayCard:
+                {
+                    if (!inCombat || cmd.Card == null || cm!.IsPlayerReadyToEndTurn(bot))
+                    {
+                        return false;
+                    }
+                    if (!cmd.Card.CanPlayTargeting(cmd.Target))
+                    {
+                        return false;
+                    }
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PlayCardAction(cmd.Card, cmd.Target));
+                    _lastActionMs[bot.NetId] = nowMs;
+                    _botStatus[bot.NetId] = zh ? $"指挥打出: {cmd.Card.Title}" : $"Cmd: {cmd.Card.Title}";
+                    return true;
+                }
+                case ManualCommandKind.UsePotion:
+                {
+                    PotionModel? pot = bot.GetPotionAtSlotIndex(cmd.PotionSlotIndex);
+                    if (pot == null)
+                    {
+                        return false;
+                    }
+                    Creature? target = cmd.Target;
+                    if (target == null && pot.IsValidTarget(bot.Creature))
+                    {
+                        target = bot.Creature;
+                    }
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new UsePotionAction(pot, target, inCombat));
+                    _lastActionMs[bot.NetId] = nowMs;
+                    _botStatus[bot.NetId] = zh ? "指挥用药水" : "Cmd: Potion";
+                    return true;
+                }
+                case ManualCommandKind.EndTurn:
+                {
+                    if (!inCombat || cm!.IsPlayerReadyToEndTurn(bot))
+                    {
+                        return false;
+                    }
+                    int round = cm.DebugOnlyGetState()?.RoundNumber ?? 1;
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, round));
+                    _lastActionMs[bot.NetId] = nowMs;
+                    _botStatus[bot.NetId] = zh ? "指挥结束回合" : "Cmd: End Turn";
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] Manual command {cmd.Kind} failed for bot {bot.NetId}: {ex.Message}");
+        }
+        return false;
     }
 
     private void MarkAllBotsStatus(RunState run, string text)
@@ -518,16 +847,63 @@ public sealed class RemoteSeatDriver
             return true; // waiting for awards to finish
         }
 
+        // Wait until the local human player casts their relic vote first so AI never steals their pick!
+        Player? localHuman = LocalContext.GetMe(run);
+        int humanRelicIdx = -1;
+        if (localHuman != null)
+        {
+            var humanVote = sync.GetPlayerVote(localHuman);
+            if (humanVote == null || !humanVote.voteReceived)
+            {
+                _botStatus[bot.NetId] = zh ? "等你先选遗物..." : "Waiting your relic...";
+                return true;
+            }
+            if (humanVote.index.HasValue)
+            {
+                humanRelicIdx = humanVote.index.Value;
+            }
+        }
+
+        var otherVotes = new List<int>(3);
+        for (int s = 0; s < run.Players.Count; s++)
+        {
+            Player p = run.Players[s];
+            if (p.NetId == bot.NetId || (localHuman != null && p.NetId == localHuman.NetId))
+            {
+                continue;
+            }
+            var pv = sync.GetPlayerVote(p);
+            if (pv != null && pv.voteReceived && pv.index.HasValue)
+            {
+                otherVotes.Add(pv.index.Value);
+            }
+        }
+
         RoomDecisions.Treasure(room, TreasurePhase.Relic, sync.CurrentRelics, finished: false, _treasureCtx, _decision, seat);
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent);
+        List<int> bannedRelics = TeammateDecisionLogic.BuildTreasureRelicBans(sync.CurrentRelics.Count, humanRelicIdx, otherVotes);
+        List<int>? extraActionBans = null;
+        if (bannedRelics.Count > 0)
+        {
+            extraActionBans = new List<int>(bannedRelics.Count);
+            for (int i = 0; i < _decision.Actions.Count; i++)
+            {
+                LegalAction a = _decision.Actions[i];
+                if (a.Verb == Verb.ChooseOption && a.Source.Kind == RefKind.TreasureRelic && bannedRelics.Contains(a.Source.Index))
+                {
+                    extraActionBans.Add(i);
+                }
+            }
+        }
+
+        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.FreeConcurrent, extraActionBans);
         if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count && _decision.Actions[chosenIdx].Verb == Verb.ChooseOption)
         {
             int relicIdx = _decision.Actions[chosenIdx].Source.Index;
             int roundIdx = sync._currentRound;
             VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PickRelicAction(bot, relicIdx, roundIdx));
-            _botStatus[bot.NetId] = zh ? "投票遗物" : "Voting relic";
+            _botStatus[bot.NetId] = zh ? "已让选遗物" : "Voted relic";
             acted = true;
             return true;
         }
@@ -1048,7 +1424,8 @@ public sealed class RemoteSeatDriver
         int botSeat,
         bool isCombat,
         bool humanReadyToEndTurn,
-        TeammateCombatCoopMode coopMode)
+        TeammateCombatCoopMode coopMode,
+        IReadOnlyCollection<int>? extraBans = null)
     {
         if (decision.Actions.Count == 0)
         {
@@ -1059,6 +1436,16 @@ public sealed class RemoteSeatDriver
         byte[] frame = _frames.Encode(decision, _episodeId, ++_stepId, autoSteps: 0);
 
         List<int> bans = BuildBotBans(decision, run, bot, botSeat);
+        if (extraBans != null)
+        {
+            foreach (int b in extraBans)
+            {
+                if (!bans.Contains(b))
+                {
+                    bans.Add(b);
+                }
+            }
+        }
         SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
 
         var candidates = new List<SeatActionCandidate>(decision.Actions.Count);
