@@ -125,6 +125,7 @@ public sealed class TeammateStrings
     public string StatusDown => Get("status_down");
     public string StatusEndedTurn => Get("status_ended_turn");
     public string StatusWaitingYou => Get("status_waiting_you");
+    public string StatusYieldTo(string actionLabel) => Format("status_yield_to", actionLabel);
     public string StatusPlayCard(string title) => Format("status_play_card", title);
     public string StatusUsedPotion => Get("status_used_potion");
     public string StatusDiscardedPotion => Get("status_discarded_potion");

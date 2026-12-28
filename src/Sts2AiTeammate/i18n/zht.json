@@ -78,5 +78,6 @@
   "status_followed_map": "已跟隨路線",
   "status_ai_map_vote": "AI 已投路線",
   "status_card_picked": "選牌完成",
-  "status_selected_cards": "選牌完成"
+  "status_selected_cards": "選牌完成",
+  "status_yield_to": "讓先: {0}"
 }

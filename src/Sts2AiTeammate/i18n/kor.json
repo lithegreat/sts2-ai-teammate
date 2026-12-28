@@ -78,5 +78,6 @@
   "status_followed_map": "경로 따라감",
   "status_ai_map_vote": "AI 경로 투표됨",
   "status_card_picked": "카드 선택 완료",
-  "status_selected_cards": "카드 선택 완료"
+  "status_selected_cards": "카드 선택 완료",
+  "status_yield_to": "양보: {0}"
 }

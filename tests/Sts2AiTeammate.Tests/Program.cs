@@ -145,6 +145,26 @@ internal static class Program
 
         VoteResolution auto = TeammateDecisionLogic.ResolveTeamVote(TeammateVotingMode.AiIndependent, humanHasVoted: false, mirroredLegalActionIndex: -1);
         Assert(auto.Kind == VoteResolutionKind.UseAiChoice, "AiIndependent votes immediately via model");
+
+        // Switching from AiIndependent back to FollowHuman cancels an already-cast bot vote if human hasn't voted yet.
+        VoteResolution cancelOld = TeammateDecisionLogic.ResolveMapVoteUpdate(
+            TeammateVotingMode.FollowHuman, botHasVoted: true, botVoteMatchesHuman: false, humanHasVoted: false, mirroredLegalActionIndex: -1);
+        Assert(cancelOld.Kind == VoteResolutionKind.CancelExistingVote, "FollowHuman must cancel stale independent bot vote");
+
+        // Switching to FollowHuman after human voted a different node revotes to mirror human.
+        VoteResolution revote = TeammateDecisionLogic.ResolveMapVoteUpdate(
+            TeammateVotingMode.FollowHuman, botHasVoted: true, botVoteMatchesHuman: false, humanHasVoted: true, mirroredLegalActionIndex: 1);
+        Assert(revote.Kind == VoteResolutionKind.UseMirroredIndex && revote.ActionIndex == 1, "FollowHuman must revote to match human");
+
+        // Unlimited CoopYieldGuard for human teammate never times out after 10s+.
+        var guard = new Sts2Rl.Inference.CoopYieldGuard(timeoutMs: long.MaxValue);
+        int[] seats = { 0, 1, 1 };
+        bool[] isEnd = { false, false, true };
+        bool[] yieldable = { true, false, false };
+        float[] probs = { 0.70f, 0.25f, 0.05f };
+        var d1 = guard.Evaluate(localSeat: 1, seats, isEnd, yieldable, probs, stateHash: 123UL, turnKey: 1UL, nowMs: 1000);
+        var d2 = guard.Evaluate(localSeat: 1, seats, isEnd, yieldable, probs, stateHash: 123UL, turnKey: 1UL, nowMs: 120_000);
+        Assert(d1.ShouldYield && d2.ShouldYield && !d2.TimedOut, "AI teammate CoopYieldGuard must wait indefinitely for human (>120s)");
     }
 
     private static void TestPacing()

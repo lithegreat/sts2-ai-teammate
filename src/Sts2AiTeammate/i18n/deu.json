@@ -78,5 +78,6 @@
   "status_followed_map": "Route gefolgt",
   "status_ai_map_vote": "KI-Routenwahl",
   "status_card_picked": "Karte gewählt",
-  "status_selected_cards": "Karten gewählt"
+  "status_selected_cards": "Karten gewählt",
+  "status_yield_to": "Vortritt: {0}"
 }

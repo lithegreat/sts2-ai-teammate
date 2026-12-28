@@ -78,5 +78,6 @@
   "status_followed_map": "Siguió ruta",
   "status_ai_map_vote": "Voto ruta IA",
   "status_card_picked": "Carta elegida",
-  "status_selected_cards": "Cartas elegidas"
+  "status_selected_cards": "Cartas elegidas",
+  "status_yield_to": "Cede: {0}"
 }

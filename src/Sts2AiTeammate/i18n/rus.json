@@ -78,5 +78,6 @@
   "status_followed_map": "Повторил путь",
   "status_ai_map_vote": "Выбор пути ИИ",
   "status_card_picked": "Карта выбрана",
-  "status_selected_cards": "Карты выбраны"
+  "status_selected_cards": "Карты выбраны",
+  "status_yield_to": "Уступает: {0}"
 }

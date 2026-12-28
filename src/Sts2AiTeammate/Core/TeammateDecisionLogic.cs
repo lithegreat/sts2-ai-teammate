@@ -10,6 +10,8 @@ public enum VoteResolutionKind
     WaitForHuman = 0,
     UseMirroredIndex = 1,
     UseAiChoice = 2,
+    CancelExistingVote = 3,
+    KeepExistingVote = 4,
 }
 
 public readonly record struct VoteResolution(VoteResolutionKind Kind, int ActionIndex);
@@ -116,6 +118,42 @@ public static class TeammateDecisionLogic
             return new VoteResolution(VoteResolutionKind.UseMirroredIndex, mirroredLegalActionIndex);
         }
         return new VoteResolution(VoteResolutionKind.UseAiChoice, -1);
+    }
+
+    /// <summary>
+    /// Resolves map-vote updates taking into account whether the bot has already cast a vote
+    /// (for example when the player toggles VotingMode from AiIndependent back to FollowHuman mid-map).
+    /// </summary>
+    public static VoteResolution ResolveMapVoteUpdate(
+        TeammateVotingMode votingMode,
+        bool botHasVoted,
+        bool botVoteMatchesHuman,
+        bool humanHasVoted,
+        int mirroredLegalActionIndex)
+    {
+        if (votingMode == TeammateVotingMode.AiIndependent)
+        {
+            return botHasVoted
+                ? new VoteResolution(VoteResolutionKind.KeepExistingVote, -1)
+                : new VoteResolution(VoteResolutionKind.UseAiChoice, -1);
+        }
+
+        // FollowHuman mode
+        if (!humanHasVoted)
+        {
+            return botHasVoted
+                ? new VoteResolution(VoteResolutionKind.CancelExistingVote, -1)
+                : new VoteResolution(VoteResolutionKind.WaitForHuman, -1);
+        }
+
+        if (botHasVoted && botVoteMatchesHuman)
+        {
+            return new VoteResolution(VoteResolutionKind.KeepExistingVote, -1);
+        }
+
+        return mirroredLegalActionIndex >= 0
+            ? new VoteResolution(VoteResolutionKind.UseMirroredIndex, mirroredLegalActionIndex)
+            : new VoteResolution(VoteResolutionKind.UseAiChoice, -1);
     }
 
     public static bool IsPacingReady(long nowMs, long lastActionMs, int delayMs)

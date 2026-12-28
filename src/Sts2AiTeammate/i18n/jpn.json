@@ -78,5 +78,6 @@
   "status_followed_map": "ルート追従済",
   "status_ai_map_vote": "AIルート投票済",
   "status_card_picked": "カード選択済",
-  "status_selected_cards": "カード選択済"
+  "status_selected_cards": "カード選択済",
+  "status_yield_to": "譲り: {0}"
 }

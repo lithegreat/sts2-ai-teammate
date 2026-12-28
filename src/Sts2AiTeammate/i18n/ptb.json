@@ -78,5 +78,6 @@
   "status_followed_map": "Seguiu rota",
   "status_ai_map_vote": "Voto rota IA",
   "status_card_picked": "Carta escolhida",
-  "status_selected_cards": "Cartas escolhidas"
+  "status_selected_cards": "Cartas escolhidas",
+  "status_yield_to": "Cede: {0}"
 }

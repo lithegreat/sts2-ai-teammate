@@ -78,5 +78,6 @@
   "status_followed_map": "Followed map",
   "status_ai_map_vote": "AI map vote",
   "status_card_picked": "Card picked",
-  "status_selected_cards": "Selected cards"
+  "status_selected_cards": "Selected cards",
+  "status_yield_to": "Yield: {0}"
 }

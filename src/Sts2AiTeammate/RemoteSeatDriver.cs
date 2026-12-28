@@ -145,6 +145,7 @@ public sealed class RemoteSeatDriver
     private readonly HashSet<CardReward> _skippedCardRewards = new();
     private readonly Queue<ManualBotCommand> _manualQueue = new();
     private readonly Dictionary<ulong, CachedBotRecommendation> _recCache = new();
+    private readonly Dictionary<ulong, CoopYieldGuard> _botYieldGuards = new();
     private readonly SpireNetCycleGuard _cycleGuard = new();
 
     private RunState? _run;
@@ -203,6 +204,7 @@ public sealed class RemoteSeatDriver
         _skippedCardRewards.Clear();
         _manualQueue.Clear();
         _recCache.Clear();
+        _botYieldGuards.Clear();
         _cycleGuard.Reset();
         RemoteChoiceRouter.ResetForRun();
         SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
@@ -686,6 +688,27 @@ public sealed class RemoteSeatDriver
             || cm.IsPlayerReadyToEndTurn(localPlayer);
 
         IReadOnlyList<Player> players = run.Players;
+        CombatState? cs = cm.DebugOnlyGetState();
+        int roundNum = cs?.RoundNumber ?? 1;
+        ulong turnKey = ((ulong)(uint)_episodeId << 32) | (uint)roundNum;
+
+        int choosingHumanSeat = -1;
+        for (int s = 0; s < players.Count; s++)
+        {
+            Player p = players[s];
+            if (!AiBotIds.IsBotId(p.NetId) && p.Creature.IsAlive && IsSeatGatheringChoice(rm, p.NetId))
+            {
+                choosingHumanSeat = s;
+                break;
+            }
+        }
+
+        // Anti-deadlock fallback if two AI bots yield to each other in a cycle (never used when yielding to human).
+        Player? aiCycleFallbackBot = null;
+        LegalAction aiCycleFallbackAction = default;
+        float aiCycleFallbackProb = -1f;
+        bool anyHumanYield = false;
+
         for (int seat = 0; seat < players.Count; seat++)
         {
             Player bot = players[seat];
@@ -718,10 +741,94 @@ public sealed class RemoteSeatDriver
 
             SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-            int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: true, humanReadyToEndTurn, prefs.CombatCoopMode);
-            if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
+            // WaitHumanFirst mode: defer completely until human ends turn.
+            if (prefs.CombatCoopMode == TeammateCombatCoopMode.WaitHumanFirst && !humanReadyToEndTurn)
             {
                 _botStatus[bot.NetId] = loc.StatusWaitingYou;
+                continue;
+            }
+
+            _frames.SetResetFlags(model.ResetFlags);
+            byte[] frame = _frames.Encode(_decision, _episodeId, ++_stepId, autoSteps: 0);
+            List<int> bans = BuildBotBans(_decision, run, bot, seat);
+            SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
+
+            // Evaluate shared CoopYieldGuard (unlimited wait for human players; joint turn-order priority across AI bots).
+            int n = _decision.Actions.Count;
+            int[] actionSeats = new int[n];
+            bool[] actionIsEndTurn = new bool[n];
+            bool[] actionIsYieldable = new bool[n];
+            var candidates = new List<SeatActionCandidate>(n);
+            for (int i = 0; i < n; i++)
+            {
+                LegalAction a = _decision.Actions[i];
+                actionSeats[i] = a.Seat;
+                actionIsEndTurn[i] = a.Verb == Verb.EndTurn;
+                actionIsYieldable[i] = a.Seat != seat && a.Verb is Verb.PlayCard or Verb.UsePotion;
+                candidates.Add(new SeatActionCandidate(i, a.Seat, a.Verb == Verb.EndTurn));
+            }
+
+            int chosenIdx = TeammateDecisionLogic.SelectBestBotAction(
+                pred.Logits,
+                candidates,
+                seat,
+                isCombat: true,
+                humanReadyToEndTurn,
+                prefs.CombatCoopMode,
+                bans);
+
+            if (chosenIdx < 0 || chosenIdx >= n)
+            {
+                _botStatus[bot.NetId] = loc.StatusWaitingYou;
+                continue;
+            }
+
+            if (!_botYieldGuards.TryGetValue(bot.NetId, out CoopYieldGuard? yieldGuard))
+            {
+                // Unlimited wait (long.MaxValue) so AI teammates wait indefinitely for human players (no 10s cap).
+                yieldGuard = new CoopYieldGuard(timeoutMs: long.MaxValue);
+                _botYieldGuards[bot.NetId] = yieldGuard;
+            }
+
+            ulong stateHash = FrameSource.ContentHash(frame);
+            CoopYieldDecision yieldDec = yieldGuard.Evaluate(
+                seat,
+                actionSeats,
+                actionIsEndTurn,
+                actionIsYieldable,
+                pred.Probabilities,
+                stateHash,
+                turnKey,
+                nowMs,
+                yieldEnabled: true,
+                choosingTeammateSeat: choosingHumanSeat);
+
+            if (yieldDec.ShouldYield)
+            {
+                int yieldTargetSeat = yieldDec.TeammateSeat >= 0 ? yieldDec.TeammateSeat : choosingHumanSeat;
+                bool yieldingToHuman = yieldTargetSeat >= 0
+                    && yieldTargetSeat < players.Count
+                    && !AiBotIds.IsBotId(players[yieldTargetSeat].NetId);
+
+                string yieldLabel = FormatYieldActionLabel(_decision, yieldDec.TeammateActionIndex, loc);
+                _botStatus[bot.NetId] = string.IsNullOrEmpty(yieldLabel)
+                    ? loc.StatusWaitingYou
+                    : loc.StatusYieldTo(yieldLabel);
+
+                if (yieldingToHuman)
+                {
+                    anyHumanYield = true;
+                }
+                else
+                {
+                    float selfProb = chosenIdx < pred.Probabilities.Length ? pred.Probabilities[chosenIdx] : 0f;
+                    if (selfProb > aiCycleFallbackProb)
+                    {
+                        aiCycleFallbackProb = selfProb;
+                        aiCycleFallbackBot = bot;
+                        aiCycleFallbackAction = _decision.Actions[chosenIdx];
+                    }
+                }
                 continue;
             }
 
@@ -739,6 +846,57 @@ public sealed class RemoteSeatDriver
                 return;
             }
         }
+
+        // Anti-deadlock breaker: if AI bots only yielded to each other (never to a human), let the highest-prob bot go.
+        if (!anyHumanYield && aiCycleFallbackBot != null)
+        {
+            if (DispatchCombatAction(host, rm, aiCycleFallbackBot, aiCycleFallbackAction))
+            {
+                _lastActionMs[aiCycleFallbackBot.NetId] = nowMs;
+                _botStatus[aiCycleFallbackBot.NetId] = FormatCombatStatus(aiCycleFallbackAction, loc);
+            }
+        }
+    }
+
+    private static bool IsSeatGatheringChoice(RunManager rm, ulong ownerId)
+    {
+        var queueSet = rm.ActionQueueSet;
+        if (queueSet == null || !queueSet._isInCombat)
+        {
+            return false;
+        }
+        var queues = queueSet._actionQueues;
+        for (int i = 0; i < queues.Count; i++)
+        {
+            var q = queues[i];
+            if (q.ownerId != ownerId)
+            {
+                continue;
+            }
+            for (int j = 0; j < q.actions.Count; j++)
+            {
+                if (q.actions[j].State == MegaCrit.Sts2.Core.Entities.Actions.GameActionState.GatheringPlayerChoice)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static string FormatYieldActionLabel(Decision decision, int actionIndex, TeammateStrings loc)
+    {
+        if (actionIndex < 0 || actionIndex >= decision.Actions.Count)
+        {
+            return string.Empty;
+        }
+        LegalAction a = decision.Actions[actionIndex];
+        return a.Verb switch
+        {
+            Verb.PlayCard => a.Source.Card?.Title ?? string.Empty,
+            Verb.UsePotion => loc.StatusUsedPotion,
+            _ => string.Empty,
+        };
     }
 
     private bool DispatchCombatAction(NetHostGameService host, RunManager rm, Player bot, LegalAction action)
@@ -1306,11 +1464,6 @@ public sealed class RemoteSeatDriver
         {
             return false;
         }
-        if (mapSync.GetVote(bot).HasValue)
-        {
-            _botStatus[bot.NetId] = loc.StatusMapVoted;
-            return false;
-        }
 
         if (!RoomDecisions.Map(run, _mapCtx, _decision, seat) || _decision.Actions.Count == 0)
         {
@@ -1319,6 +1472,7 @@ public sealed class RemoteSeatDriver
 
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
+        MapVote? botVote = mapSync.GetVote(bot);
         Player? localHuman = LocalContext.GetMe(run);
         MapVote? humanVote = localHuman != null ? mapSync.GetVote(localHuman) : null;
 
@@ -1335,11 +1489,31 @@ public sealed class RemoteSeatDriver
             }
         }
 
-        VoteResolution resolution = TeammateDecisionLogic.ResolveTeamVote(prefs.VotingMode, humanVote.HasValue, mirroredIdx);
+        bool botMatchesHuman = botVote.HasValue && humanVote.HasValue && botVote.Value.coord.Equals(humanVote.Value.coord);
+        VoteResolution resolution = TeammateDecisionLogic.ResolveMapVoteUpdate(
+            prefs.VotingMode,
+            botVote.HasValue,
+            botMatchesHuman,
+            humanVote.HasValue,
+            mirroredIdx);
+
+        if (resolution.Kind == VoteResolutionKind.KeepExistingVote)
+        {
+            _botStatus[bot.NetId] = loc.StatusMapVoted;
+            return false;
+        }
         if (resolution.Kind == VoteResolutionKind.WaitForHuman)
         {
             _botStatus[bot.NetId] = loc.StatusWaitMapVote;
             return false;
+        }
+
+        MapLocation source = new MapLocation(run.CurrentMapCoord, run.CurrentActIndex);
+        if (resolution.Kind == VoteResolutionKind.CancelExistingVote)
+        {
+            VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new VoteForMapCoordAction(bot, source, destination: null));
+            _botStatus[bot.NetId] = loc.StatusWaitMapVote;
+            return true;
         }
 
         int chosenIdx = resolution.Kind == VoteResolutionKind.UseMirroredIndex
@@ -1352,7 +1526,6 @@ public sealed class RemoteSeatDriver
         }
 
         MapCoord destCoord = _decision.Actions[chosenIdx].Source.MapPoint.coord;
-        MapLocation source = new MapLocation(run.CurrentMapCoord, run.CurrentActIndex);
         MapVote vote = new MapVote
         {
             coord = destCoord,
