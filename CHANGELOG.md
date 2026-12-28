@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1-rc.2] - 2026-12-28 (Preview)
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **支持 Steam 离线模式直接创建多人房**：在 Steam 离线模式、Steam 联机大厅创建失败/超时，或无 Steam 环境下 ENet 端口被占用时，自动平滑回退到本机离线多人房（`OfflineLocalNetHost`），保留原 SteamID64 确保存档在线/离线互通，并自动隐藏离线房间的 Steam 邀请按钮。
+- **修复多人大厅点准备后卡“正在等待其他玩家”**：添加 AI 队友时自动经主机网络总线补发标准 `LobbyPlayerSetReadyMessage` 并即时检测全员就绪启动对局；在新建/读档大厅点击「准备」前自动清理虚拟 AI 残留连接状态并强校验就绪标记，同时补充阻塞诊断日志。
+
+**English**
+- **Offline Multiplayer Hosting Support**: Automatically falls back to a socketless local multiplayer host (`OfflineLocalNetHost`) when Steam is in Offline Mode, Steam lobby creation fails or times out, or ENet port binding fails, preserving your native SteamID64 for online/offline save compatibility while hiding the offline Steam invite button.
+- **Fix Lobby Stuck on "Waiting for Other Players"**: Bot admission now sends an official `LobbyPlayerSetReadyMessage` through the host message bus and immediately triggers run start when all players are ready; added `StartRunLobby`/`LoadRunLobby` `SetReady` pre-guards to clear stale bot connecting entries, enforce bot readiness, and log wait diagnostics if another condition blocks start.
+
 ## [0.1.1-rc.1] - 2026-12-28 (Preview)
 
 ### 面向玩家 / Player-Facing

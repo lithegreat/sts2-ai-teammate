@@ -1,5 +1,10 @@
 # Updates & Credits
 
+## v0.1.1-rc.2 (2026-12-28, Preview)
+
+- **Offline Multiplayer Hosting Support**: Automatically activates a socketless local multiplayer host when Steam is in Offline Mode, Steam lobby creation fails/times out, or ENet port binding fails (preserves native SteamID64 for online/offline save compatibility and hides the offline invite button).
+- **Fix Lobby Stuck on "Waiting for Other Players"**: Bot admission now emits an official `LobbyPlayerSetReadyMessage` and starts immediately if everyone is ready; added `StartRunLobby`/`LoadRunLobby` `SetReady` pre-guards to clear stale bot connecting entries, enforce readiness, and log wait diagnostics.
+
 ## v0.1.1-rc.1 (2026-12-28, Preview)
 
 - **Hybrid Co-op Coordination**: Combat turn-end waiting and non-stealing treasure relic voting now cover **all alive human players** in mixed lobbies (Host + remote friends + AI bots).
