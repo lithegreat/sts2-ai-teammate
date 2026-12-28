@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### 开发者变更 / Developer Changes
+- 升级共享核心 `third_party/sts2-ai-core` 至 `e995d59`（`CoreApiVersion` v1.1、`SharedModContract`、`SharedSnmModelCache`、`RunContext` 同局共享 `DrawPileKnowledge`、`scripts/check_cross_mod_compat.py` 与 `docs/CROSS_MOD_COMPAT.md`）。
+- `AiTeammateMod.cs` 强类型接入 `CoreApiVersion.Supports(1, 1)`、`SharedModContract`、`SharedSnmModelCache` 与惰性 `.snm` 文件头探测（删除重复本地模型缓存，依赖提升至 `Sts2AiAutoPlay >= 0.3.5-rc.1`）；`TeammateHudOverlay.cs` 在 `TreeExiting` 清理 Godot 控件引用。
+- 在 `scripts/package_mod.py` 与 `.github/workflows/ci.yml` 中接入自动跨仓兼容校验（CI 自动拉取 `lithegreat/sts2-ai` 验证双向契约）。
+
 ## [0.1.1-rc.2] - 2026-12-28 (Preview)
 
 ### 面向玩家 / Player-Facing

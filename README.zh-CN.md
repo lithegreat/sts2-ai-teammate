@@ -12,8 +12,9 @@
 
 ## 前置依赖
 
-- 需同时安装并启用 **STS2 AI Helper & Auto-Play（`Sts2AiAutoPlay >= 0.3.4`）**（Steam 创意工坊订阅时会自动提示一键连带订阅）。
+- 需同时安装并启用 **STS2 AI Helper & Auto-Play（`Sts2AiAutoPlay >= 0.3.5-rc.1`）**（Steam 创意工坊订阅时会自动提示一键连带订阅）。两者通过共享核心的 `SharedSnmModelCache` 与 `RunContext` 共享内存中的 `COOP.snm` 与同局公开抽牌堆追踪，无重复内存开销。
 - 📖 **玩家使用说明书**：https://lithegreat.github.io/sts2-ai-teammate/
+- 🧩 **跨 Mod 兼容性架构与校验指南**：[third_party/sts2-ai-core/docs/CROSS_MOD_COMPAT.md](third_party/sts2-ai-core/docs/CROSS_MOD_COMPAT.md)
 
 ## 核心功能
 
@@ -37,7 +38,10 @@ cd sts2-ai-teammate
 # 运行纯 .NET 9 单元测试（无需游戏 DLL）
 dotnet run --project tests/Sts2AiTeammate.Tests/Sts2AiTeammate.Tests.csproj -c Release
 
-# 编译轻量插件 Release、生成一键安装脚本并执行 PE 审计
+# 校验与 Sts2AiAutoPlay / sts2-ai-core 的跨 Mod 契约兼容性
+python3 third_party/sts2-ai-core/scripts/check_cross_mod_compat.py
+
+# 编译轻量插件 Release、生成一键安装脚本并执行跨 Mod 契约检查与 PE 审计
 python3 scripts/package_mod.py --game-dir <游戏目录>
 ```
 
