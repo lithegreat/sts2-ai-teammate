@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Threading.Tasks;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
@@ -14,7 +16,9 @@ using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Multiplayer.Transport;
 using MegaCrit.Sts2.Core.Multiplayer.Transport.ENet;
 using MegaCrit.Sts2.Core.Multiplayer.Transport.Steam;
+using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Platform;
+using MegaCrit.Sts2.Core.Platform.Steam;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -40,6 +44,9 @@ public static class VirtualNetBridge
     private static NetHostGameService? _activeHost;
     private static ActionQueueSet? _hookedQueues;
     private static bool _installed;
+    private static bool _steamLoggedOnResolved;
+    private static MethodInfo? _steamBLoggedOnMethod;
+    private const int SteamHostFallbackTimeoutMs = 10000;
 
     public static NetHostGameService? ActiveHost => _activeHost;
 
@@ -223,6 +230,19 @@ public static class VirtualNetBridge
         PatchIfFound(harmony, typeof(SteamHost), nameof(SteamHost.DisconnectClient),
             prefix: nameof(HandleBotDisconnectPrefix));
 
+        PatchIfFound(harmony, typeof(NetHostGameService), nameof(NetHostGameService.StartSteamHost),
+            prefix: nameof(StartSteamHostPrefix),
+            postfix: nameof(StartSteamHostPostfix));
+
+        PatchIfFound(harmony, typeof(NetHostGameService), nameof(NetHostGameService.StartENetHost),
+            postfix: nameof(StartENetHostPostfix));
+
+        PatchIfFound(harmony, typeof(PlatformUtil), nameof(PlatformUtil.TryOpenInviteDialog),
+            prefix: nameof(TryOpenInviteDialogPrefix));
+
+        PatchIfFound(harmony, typeof(NInvitePlayersButton), nameof(NInvitePlayersButton.UpdateVisibility),
+            postfix: nameof(InviteButtonUpdateVisibilityPostfix));
+
         PatchIfFound(harmony, typeof(PlatformUtil), nameof(PlatformUtil.GetPlayerNameRaw),
             prefix: nameof(GetPlayerNameRawPrefix));
 
@@ -272,6 +292,151 @@ public static class VirtualNetBridge
             host.OnPeerDisconnected(peerId, new NetErrorInfo(reason, selfInitiated: true));
         }
         return false;
+    }
+
+    private static bool IsSteamOffline()
+    {
+        if (!SteamInitializer.Initialized)
+        {
+            return true;
+        }
+        if (!_steamLoggedOnResolved)
+        {
+            _steamLoggedOnResolved = true;
+            try
+            {
+                Type? steamUserType = AccessTools.TypeByName("Steamworks.SteamUser");
+                _steamBLoggedOnMethod = steamUserType?.GetMethod("BLoggedOn", BindingFlags.Public | BindingFlags.Static);
+            }
+            catch
+            {
+                _steamBLoggedOnMethod = null;
+            }
+        }
+        if (_steamBLoggedOnMethod == null)
+        {
+            return false;
+        }
+        try
+        {
+            return _steamBLoggedOnMethod.Invoke(null, null) is bool loggedOn && !loggedOn;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static ulong ResolveOfflineHostId(PlatformType preferredPlatform, out PlatformType resolvedPlatform)
+    {
+        if (preferredPlatform == PlatformType.Steam && SteamInitializer.Initialized)
+        {
+            try
+            {
+                ulong steamId = PlatformUtil.GetLocalPlayerId(PlatformType.Steam);
+                if (steamId != 0UL)
+                {
+                    resolvedPlatform = PlatformType.Steam;
+                    return steamId;
+                }
+            }
+            catch { }
+        }
+        resolvedPlatform = PlatformType.None;
+        try
+        {
+            ulong localId = PlatformUtil.GetLocalPlayerId(PlatformType.None);
+            return localId != 0UL ? localId : 1UL;
+        }
+        catch
+        {
+            return 1UL;
+        }
+    }
+
+    private static void ActivateOfflineLocalHost(NetHostGameService host, PlatformType preferredPlatform, string reason)
+    {
+        ulong localId = ResolveOfflineHostId(preferredPlatform, out PlatformType resolvedPlatform);
+        host._netHost = new OfflineLocalNetHost(host, localId);
+        host.Platform = resolvedPlatform;
+        GD.Print($"[Sts2AiTeammate] {reason}; activated local offline multiplayer host (netId={localId}, platform={resolvedPlatform}).");
+    }
+
+    private static bool StartSteamHostPrefix(NetHostGameService __instance, ref Task<NetErrorInfo?> __result)
+    {
+        if (!IsSteamOffline())
+        {
+            return true;
+        }
+        ActivateOfflineLocalHost(__instance, PlatformType.Steam, "Steam is in offline mode");
+        __result = Task.FromResult<NetErrorInfo?>(null);
+        return false;
+    }
+
+    private static void StartSteamHostPostfix(NetHostGameService __instance, ref Task<NetErrorInfo?> __result)
+    {
+        if (__instance._netHost is OfflineLocalNetHost || __result == null)
+        {
+            return;
+        }
+        __result = FallbackToOfflineHostOnSteamFailureAsync(__instance, __result);
+    }
+
+    private static async Task<NetErrorInfo?> FallbackToOfflineHostOnSteamFailureAsync(
+        NetHostGameService host,
+        Task<NetErrorInfo?> steamTask)
+    {
+        try
+        {
+            Task completed = await Task.WhenAny(steamTask, Task.Delay(SteamHostFallbackTimeoutMs));
+            if (completed != steamTask)
+            {
+                _ = steamTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                ActivateOfflineLocalHost(host, PlatformType.Steam, $"Steam lobby creation timed out after {SteamHostFallbackTimeoutMs}ms");
+                return null;
+            }
+            NetErrorInfo? error = await steamTask;
+            if (!error.HasValue)
+            {
+                return null;
+            }
+            ActivateOfflineLocalHost(host, PlatformType.Steam, $"Steam lobby creation failed ({error.Value.GetReason()})");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            ActivateOfflineLocalHost(host, PlatformType.Steam, $"Steam lobby creation threw {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static void StartENetHostPostfix(NetHostGameService __instance, ref NetErrorInfo? __result)
+    {
+        if (!__result.HasValue)
+        {
+            return;
+        }
+        ActivateOfflineLocalHost(__instance, PlatformType.None, $"ENet host bind failed ({__result.Value.GetReason()})");
+        __result = null;
+    }
+
+    private static bool TryOpenInviteDialogPrefix(INetGameService netService, ref bool __result)
+    {
+        if (netService is INetHostGameService { NetHost: OfflineLocalNetHost })
+        {
+            __result = false;
+            return false;
+        }
+        return true;
+    }
+
+    private static void InviteButtonUpdateVisibilityPostfix(NInvitePlayersButton __instance)
+    {
+        if (__instance._startRunLobby?.NetService is INetHostGameService { NetHost: OfflineLocalNetHost }
+            && __instance._container != null)
+        {
+            __instance._container.Visible = false;
+        }
     }
 
     private static bool GetPlayerNameRawPrefix(ulong playerId, ref string __result)
@@ -495,5 +660,47 @@ public static class VirtualNetBridge
                 }
             }
         }).CallDeferred();
+    }
+
+    /// <summary>
+    /// Socketless local NetHost fallback used when Steam is in Offline Mode (or Steam lobby creation
+    /// / ENet port binding fails), enabling single-window AI teammate multiplayer runs offline while
+    /// preserving the host's native SteamID64 so multiplayer saves remain compatible online &amp; offline.
+    /// </summary>
+    internal sealed class OfflineLocalNetHost : NetHost
+    {
+        private readonly ulong _netId;
+        private bool _isConnected = true;
+
+        public OfflineLocalNetHost(INetHostHandler handler, ulong netId) : base(handler)
+        {
+            _netId = netId != 0UL ? netId : 1UL;
+        }
+
+        public override IEnumerable<ulong> ConnectedPeerIds => Array.Empty<ulong>();
+        public override bool IsConnected => _isConnected;
+        public override ulong NetId => _netId;
+
+        public override void Update() { }
+        public override void SetHostIsClosed(bool isClosed) { }
+        public override void SendMessageToClient(ulong peerId, byte[] bytes, int length, NetTransferMode mode, int channel = 0) { }
+        public override void SendMessageToAll(byte[] bytes, int length, NetTransferMode mode, int channel = 0) { }
+
+        public override void DisconnectClient(ulong peerId, NetError reason, bool now = false, string? debugReason = null)
+        {
+            _handler.OnPeerDisconnected(peerId, new NetErrorInfo(reason, selfInitiated: true));
+        }
+
+        public override void StopHost(NetError reason, bool now = false)
+        {
+            if (!_isConnected)
+            {
+                return;
+            }
+            _isConnected = false;
+            _handler.OnDisconnected(new NetErrorInfo(reason, selfInitiated: true));
+        }
+
+        public override string? GetRawLobbyIdentifier() => null;
     }
 }

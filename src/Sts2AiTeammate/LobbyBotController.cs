@@ -85,6 +85,23 @@ public static class LobbyBotController
             harmony.Patch(loadClosedMethod, postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(OnLoadGameClosedPostfix)));
         }
 
+        var startSetReadyMethod = AccessTools.Method(typeof(StartRunLobby), nameof(StartRunLobby.SetReady), new[] { typeof(bool) });
+        if (startSetReadyMethod != null)
+        {
+            harmony.Patch(
+                startSetReadyMethod,
+                prefix: new HarmonyMethod(typeof(LobbyBotController), nameof(StartRunLobbySetReadyPrefix)),
+                postfix: new HarmonyMethod(typeof(LobbyBotController), nameof(StartRunLobbySetReadyPostfix)));
+        }
+
+        var loadSetReadyMethod = AccessTools.Method(typeof(LoadRunLobby), nameof(LoadRunLobby.SetReady), new[] { typeof(bool) });
+        if (loadSetReadyMethod != null)
+        {
+            harmony.Patch(
+                loadSetReadyMethod,
+                prefix: new HarmonyMethod(typeof(LobbyBotController), nameof(LoadRunLobbySetReadyPrefix)));
+        }
+
         GD.Print("[Sts2AiTeammate] LobbyBotController Harmony patches installed.");
     }
 
@@ -118,7 +135,8 @@ public static class LobbyBotController
         _voteToggleButton = null;
         _speedToggleButton = null;
 
-        bool startingRun = _activeStartLobby?.IsAboutToBeginGame() == true;
+        bool startingRun = _activeStartLobby is { _isBeginningRun: true }
+            || _activeStartLobby?.IsAboutToBeginGame() == true;
         _activeScreen = null;
         _activeStartLobby = null;
         _lobbyHost = null;
@@ -572,7 +590,11 @@ public static class LobbyBotController
                 radius: 4, padX: 6, padY: 2));
             nameInput.AddThemeColorOverride("font_color", HudTheme.GetTextPrimary(HudStyle.Spire));
             nameInput.AddThemeColorOverride("font_placeholder_color", HudTheme.GetTextMuted(HudStyle.Spire));
-            nameInput.TextSubmitted += txt => ApplyCustomBotName(botId, slot, charEntry, txt);
+            nameInput.TextSubmitted += txt =>
+            {
+                ApplyCustomBotName(botId, slot, charEntry, txt);
+                nameInput.ReleaseFocus();
+            };
             nameInput.FocusExited += () => ApplyCustomBotName(botId, slot, charEntry, nameInput.Text);
             row.AddChild(nameInput);
 
@@ -671,7 +693,141 @@ public static class LobbyBotController
         {
             connectedEvent.Invoke(lobbyPlayer);
         }
+
+        // Route an official LobbyPlayerSetReadyMessage through NetHostGameService so:
+        //   1. Third-party mods / remote clients listening for LobbyPlayerSetReadyMessage observe the bot as ready.
+        //   2. StartRunLobby.BeginRunForAllPlayersIfAllReady() runs immediately if the Host already clicked Ready
+        //      before adding the AI teammate.
+        // Because lobbyPlayer.character was already set before PlayerConnected, NRemoteLobbyPlayer.SetCharacter
+        // sees an unchanged character and will not trigger pre-layout shake.
+        VirtualNetBridge.SendFromBot(host, botId, new LobbyPlayerSetReadyMessage { ready = true });
+        EnsureStartLobbyBeginsIfAllReady(lobby);
+        if (lobby._isBeginningRun
+            && _activeScreen != null
+            && GodotObject.IsInstanceValid(_activeScreen)
+            && _activeScreen._readyAndWaitingContainer != null)
+        {
+            _activeScreen._readyAndWaitingContainer.Visible = false;
+        }
         return true;
+    }
+
+    private static void EnsureStartLobbyBeginsIfAllReady(StartRunLobby lobby)
+    {
+        if (!lobby._isBeginningRun && lobby.IsAboutToBeginGame())
+        {
+            lobby.BeginRunForAllPlayersIfAllReady();
+        }
+    }
+
+    private static void StartRunLobbySetReadyPrefix(StartRunLobby __instance, bool ready)
+    {
+        if (!ready || __instance.NetService is not NetHostGameService host)
+        {
+            return;
+        }
+
+        // Clear any lingering virtual AI bot entries from _connectingPlayers so they can never block IsAboutToBeginGame().
+        if (__instance._connectingPlayers.Count > 0)
+        {
+            var staleBotIds = new List<ulong>(3);
+            for (int i = 0; i < __instance._connectingPlayers.Count; i++)
+            {
+                ulong id = __instance._connectingPlayers[i].id;
+                if (AiBotIds.IsBotId(id))
+                {
+                    staleBotIds.Add(id);
+                }
+            }
+            for (int i = 0; i < staleBotIds.Count; i++)
+            {
+                __instance.RemoveConnectingPlayer(staleBotIds[i]);
+            }
+        }
+
+        for (int i = 0; i < __instance.Players.Count; i++)
+        {
+            StartRunLobbyPlayer p = __instance.Players[i];
+            if (!AiBotIds.IsBotId(p.id))
+            {
+                continue;
+            }
+            VirtualNetBridge.EnsureBotRegistered(p.id, ResolveBotDisplayName(p.id, p.character?.Id.Entry));
+            host.SetPeerReadyForBroadcasting(p.id);
+            if (!p.isReady)
+            {
+                p.isReady = true;
+                __instance.Players[i] = p;
+                __instance.LobbyListener?.PlayerChanged(p);
+            }
+        }
+    }
+
+    private static void StartRunLobbySetReadyPostfix(StartRunLobby __instance, bool ready)
+    {
+        if (!ready || __instance.NetService is not NetHostGameService || __instance._isBeginningRun)
+        {
+            return;
+        }
+        bool hasBots = false;
+        for (int i = 0; i < __instance.Players.Count; i++)
+        {
+            if (AiBotIds.IsBotId(__instance.Players[i].id))
+            {
+                hasBots = true;
+                break;
+            }
+        }
+        if (!hasBots)
+        {
+            return;
+        }
+        if (!__instance.IsAboutToBeginGame())
+        {
+            string roster = string.Join(", ", __instance.Players.Select(p => $"{p.id}(bot={AiBotIds.IsBotId(p.id)},ready={p.isReady})"));
+            GD.Print($"[Sts2AiTeammate] StartRunLobby waiting after Host SetReady(true): connecting={__instance._connectingPlayers.Count}, players=[{roster}]");
+        }
+    }
+
+    private static void LoadRunLobbySetReadyPrefix(LoadRunLobby __instance, bool ready)
+    {
+        if (!ready || __instance.NetService is not NetHostGameService host)
+        {
+            return;
+        }
+
+        if (__instance._connectingPlayers.Count > 0)
+        {
+            var staleBotIds = new List<ulong>(3);
+            for (int i = 0; i < __instance._connectingPlayers.Count; i++)
+            {
+                ulong id = __instance._connectingPlayers[i].id;
+                if (AiBotIds.IsBotId(id))
+                {
+                    staleBotIds.Add(id);
+                }
+            }
+            for (int i = 0; i < staleBotIds.Count; i++)
+            {
+                __instance.RemoveConnectingPlayer(staleBotIds[i]);
+            }
+        }
+
+        for (int i = 0; i < __instance.Players.Count; i++)
+        {
+            LoadRunLobbyPlayer p = __instance.Players[i];
+            if (!AiBotIds.IsBotId(p.id))
+            {
+                continue;
+            }
+            host.SetPeerReadyForBroadcasting(p.id);
+            if (!p.isReady)
+            {
+                p.isReady = true;
+                __instance.Players[i] = p;
+                __instance.LobbyListener?.PlayerReadyChanged(p.id);
+            }
+        }
     }
 
     private static void AdmitBotToLoadLobby(
