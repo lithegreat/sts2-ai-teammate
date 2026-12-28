@@ -1,6 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.1-rc.3] - 2026-12-29 (Preview)
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **跨 Mod 共享内存模型缓存与更快加载**：与 `Sts2AiAutoPlay >= 0.3.5-rc.1` 直接共享进程内 `COOP.snm` 模型实例与惰性文件头探测，避免重复加载模型权重、降低内存占用并加快进入多人房间的就绪速度。
+- **同局抽牌堆公平观测共享与 HUD 稳定性提升**：双 Mod 同开时在同一场对局中共享 `DrawPileKnowledge` 公平观测上下文，并在 HUD 面板卸载（`TreeExiting`）时自动清理已释放的 Godot 控件引用，防止切场景或重开对局出现悬空控件错误。
+- **前置版本与跨 Mod 兼容校验**：内置运行期 `CoreApiVersion` v1.1 版本校验（需配套 `Sts2AiAutoPlay >= 0.3.5-rc.1`）。
+
+**English**
+- **Shared In-Memory Model Cache & Faster Startup**: Directly shares the loaded `COOP.snm` instance with `Sts2AiAutoPlay >= 0.3.5-rc.1` via `SharedSnmModelCache` and lazy `.snm` header probing, eliminating duplicate weight loads, reducing memory usage, and speeding up lobby readiness.
+- **Shared Fair Draw-Pile Knowledge & HUD Cleanup**: Shares `RunContext` (`DrawPileKnowledge`) cleanly across both mods within the same run and clears Godot control references on `TreeExiting` to prevent stale-node issues across scene transitions.
+- **Runtime API Version Guard**: Enforces `CoreApiVersion` v1.1 compatibility at startup (requires `Sts2AiAutoPlay >= 0.3.5-rc.1`).
 
 ### 开发者变更 / Developer Changes
 - 升级共享核心 `third_party/sts2-ai-core` 至 `e995d59`（`CoreApiVersion` v1.1、`SharedModContract`、`SharedSnmModelCache`、`RunContext` 同局共享 `DrawPileKnowledge`、`scripts/check_cross_mod_compat.py` 与 `docs/CROSS_MOD_COMPAT.md`）。

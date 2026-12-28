@@ -1,5 +1,11 @@
 # Updates & Credits
 
+## v0.1.1-rc.3 (2026-12-29, Preview)
+
+- **Shared In-Memory Model Cache & Faster Readiness**: Shares the loaded `COOP.snm` instance directly with `Sts2AiAutoPlay >= 0.3.5-rc.1` via `SharedSnmModelCache` and lazy `.snm` header probing, avoiding duplicate weight loads and lowering memory usage.
+- **Shared Run Knowledge & HUD Teardown**: Shares fair `DrawPileKnowledge` across both mods within the same run and clears Godot control references on `TreeExiting` to prevent stale-node errors across scene transitions.
+- **Runtime API Version Guard**: Validates `CoreApiVersion` v1.1 at startup (requires updating `Sts2AiAutoPlay >= 0.3.5-rc.1`).
+
 ## v0.1.1-rc.2 (2026-12-28, Preview)
 
 - **Offline Multiplayer Hosting Support**: Automatically activates a socketless local multiplayer host when Steam is in Offline Mode, Steam lobby creation fails/times out, or ENet port binding fails (preserves native SteamID64 for online/offline save compatibility and hides the offline invite button).

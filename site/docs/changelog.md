@@ -1,5 +1,11 @@
 # 更新记录与致谢
 
+## v0.1.1-rc.3 (2026-12-29，预览版)
+
+- **跨 Mod 共享模型缓存与更快就绪**：与 `Sts2AiAutoPlay >= 0.3.5-rc.1` 通过 `SharedSnmModelCache` 直接共享内存中的 `COOP.snm` 模型并启用惰性 `.snm` 文件头探测，减少内存占用且不再重复加载权重。
+- **同局公平观测共享与 HUD 清理加固**：双 Mod 同开时共享同一对局的 `DrawPileKnowledge` 公平观测上下文，并在 HUD 节点退出场景树（`TreeExiting`）时自动清理 Godot 控件引用。
+- **运行期跨 Mod 兼容校验**：内置 `CoreApiVersion` v1.1 校验（请同步更新主 Mod 至 `Sts2AiAutoPlay >= 0.3.5-rc.1`）。
+
 ## v0.1.1-rc.2 (2026-12-28，预览版)
 
 - **支持 Steam 离线模式创建多人房**：在 Steam 离线模式、Steam 建房失败/超时或 ENet 端口被占时自动切换为本机离线多人房（保留原 SteamID64，多人存档在线/离线互通，并自动隐藏离线 Steam 邀请按钮）。
