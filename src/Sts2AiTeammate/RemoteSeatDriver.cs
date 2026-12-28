@@ -142,6 +142,7 @@ public sealed class RemoteSeatDriver
     private readonly Dictionary<ulong, string> _botStatus = new();
     private readonly HashSet<ulong> _shopLeftThisRoom = new();
     private readonly HashSet<ulong> _chestOpenedThisRoom = new();
+    private readonly HashSet<ulong> _actChangeVotedThisRoom = new();
     private readonly HashSet<CardReward> _skippedCardRewards = new();
     private readonly Queue<ManualBotCommand> _manualQueue = new();
     private readonly Dictionary<ulong, CachedBotRecommendation> _recCache = new();
@@ -201,6 +202,7 @@ public sealed class RemoteSeatDriver
         _botStatus.Clear();
         _shopLeftThisRoom.Clear();
         _chestOpenedThisRoom.Clear();
+        _actChangeVotedThisRoom.Clear();
         _skippedCardRewards.Clear();
         _manualQueue.Clear();
         _recCache.Clear();
@@ -548,6 +550,7 @@ public sealed class RemoteSeatDriver
             _lastRoom = run.CurrentRoom;
             _shopLeftThisRoom.Clear();
             _chestOpenedThisRoom.Clear();
+            _actChangeVotedThisRoom.Clear();
             _skippedCardRewards.Clear();
         }
         if (_runContext == null)
@@ -1002,13 +1005,68 @@ public sealed class RemoteSeatDriver
                 continue;
             }
 
-            // 3. Map voting when room is finished and travel is allowed.
+            // 3. Act-change vote after defeating the final boss of the current act (Act 1 -> 2, Act 2 -> 3, Victory).
+            if (IsLastBossOfAct(run))
+            {
+                if (TryStepBotActChange(rm, run, host, bot, seat, loc))
+                {
+                    _lastActionMs[bot.NetId] = nowMs;
+                    return;
+                }
+                continue;
+            }
+
+            // 4. Map voting when room is finished and travel is allowed.
             if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, loc))
             {
                 _lastActionMs[bot.NetId] = nowMs;
                 return;
             }
         }
+    }
+
+    private static bool IsLastBossOfAct(RunState run)
+    {
+        AbstractRoom? room = run.CurrentRoom;
+        if (room == null)
+        {
+            return false;
+        }
+        if (room.RoomType != RoomType.Boss && !room.IsVictoryRoom)
+        {
+            return false;
+        }
+        ActMap? map = run.Map;
+        MapPoint? current = run.CurrentMapPoint;
+        if (map == null || current == null)
+        {
+            return false;
+        }
+        // Double-boss acts must first vote on the map to enter SecondBossMapPoint before advancing acts.
+        return current == (map.SecondBossMapPoint ?? map.BossMapPoint);
+    }
+
+    private bool TryStepBotActChange(RunManager rm, RunState run, NetHostGameService host, Player bot, int seat, TeammateStrings loc)
+    {
+        ActChangeSynchronizer? actSync = rm.ActChangeSynchronizer;
+        if (actSync == null)
+        {
+            return false;
+        }
+        if (seat < actSync._readyPlayers.Count && actSync._readyPlayers[seat])
+        {
+            _botStatus[bot.NetId] = loc.StatusNextActReady;
+            return false;
+        }
+        if (!_actChangeVotedThisRoom.Add(bot.NetId))
+        {
+            _botStatus[bot.NetId] = loc.StatusNextActReady;
+            return false;
+        }
+
+        VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new VoteToMoveToNextActAction(bot, run.CurrentActIndex));
+        _botStatus[bot.NetId] = loc.StatusNextActReady;
+        return true;
     }
 
     private bool ReturnActed(ulong botId, long nowMs)

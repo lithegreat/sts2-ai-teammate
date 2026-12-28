@@ -77,5 +77,6 @@
   "status_selected_cards": "Selected cards",
   "status_yield_to": "Yield: {0}",
   "btn_coop_together": "Together",
-  "tip_coop_together": "Combat pacing · Play Together: AI plays alongside you (yielding when co-op synergies favor you) and holds End Turn until you end turn so mid-turn draw/energy buffs are never wasted. Click to switch to You 1st."
+  "tip_coop_together": "Combat pacing · Play Together: AI plays alongside you (yielding when co-op synergies favor you) and holds End Turn until you end turn so mid-turn draw/energy buffs are never wasted. Click to switch to You 1st.",
+  "status_next_act_ready": "Ready for next act"
 }

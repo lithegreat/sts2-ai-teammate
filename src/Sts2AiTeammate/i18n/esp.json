@@ -77,5 +77,6 @@
   "status_selected_cards": "Cartas elegidas",
   "status_yield_to": "Cede: {0}",
   "btn_coop_together": "Juntos",
-  "tip_coop_together": "Combate · Juntos: la IA juega a la vez que tú (cediendo paso en sinergias) y espera a que pulses Fin de turno para que tus cartas de robo o energía nunca se desperdicien. Clic para cambiar a 'Tú 1.º'."
+  "tip_coop_together": "Combate · Juntos: la IA juega a la vez que tú (cediendo paso en sinergias) y espera a que pulses Fin de turno para que tus cartas de robo o energía nunca se desperdicien. Clic para cambiar a 'Tú 1.º'.",
+  "status_next_act_ready": "Listo sig. acto"
 }

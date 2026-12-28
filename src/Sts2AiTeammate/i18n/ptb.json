@@ -77,5 +77,6 @@
   "status_selected_cards": "Cartas escolhidas",
   "status_yield_to": "Cede: {0}",
   "btn_coop_together": "Juntos",
-  "tip_coop_together": "Combate · Juntos: a IA joga junto com você (cedendo a vez em sinergias) e aguarda seu Encerrar turno para que cartas de compra ou energia nunca sejam desperdiçadas. Clique para mudar para 'Você 1º'."
+  "tip_coop_together": "Combate · Juntos: a IA joga junto com você (cedendo a vez em sinergias) e aguarda seu Encerrar turno para que cartas de compra ou energia nunca sejam desperdiçadas. Clique para mudar para 'Você 1º'.",
+  "status_next_act_ready": "Pronto próx. ato"
 }

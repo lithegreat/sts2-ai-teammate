@@ -153,4 +153,5 @@ public sealed class TeammateStrings
     public string StatusAiMapVote => Get("status_ai_map_vote");
     public string StatusCardPicked => Get("status_card_picked");
     public string StatusSelectedCards => Get("status_selected_cards");
+    public string StatusNextActReady => Get("status_next_act_ready");
 }

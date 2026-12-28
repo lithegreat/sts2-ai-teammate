@@ -77,5 +77,6 @@
   "status_selected_cards": "Karten gewählt",
   "status_yield_to": "Vortritt: {0}",
   "btn_coop_together": "Zusammen",
-  "tip_coop_together": "Kampf · Zusammen spielen: Die KI spielt parallel zu dir (lässt bei Synergien den Vortritt) und wartet mit 'Zug beenden' auf dich, damit Energie-/Ziehkarten nie verfallen. Klick wechselt zu 'Du 1.'."
+  "tip_coop_together": "Kampf · Zusammen spielen: Die KI spielt parallel zu dir (lässt bei Synergien den Vortritt) und wartet mit 'Zug beenden' auf dich, damit Energie-/Ziehkarten nie verfallen. Klick wechselt zu 'Du 1.'.",
+  "status_next_act_ready": "Bereit f. nächsten Akt"
 }

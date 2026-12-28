@@ -77,5 +77,6 @@
   "status_selected_cards": "Cartes choisies",
   "status_yield_to": "Cède : {0}",
   "btn_coop_together": "Ensemble",
-  "tip_coop_together": "Combat · Ensemble : l'IA joue avec vous (en vous cédant le tour si besoin) et attend votre Fin du tour afin que vos cartes de pioche ou d'énergie soient toujours utilisées. Clic pour passer à « Vous 1er »."
+  "tip_coop_together": "Combat · Ensemble : l'IA joue avec vous (en vous cédant le tour si besoin) et attend votre Fin du tour afin que vos cartes de pioche ou d'énergie soient toujours utilisées. Clic pour passer à « Vous 1er ».",
+  "status_next_act_ready": "Prêt acte suivant"
 }
