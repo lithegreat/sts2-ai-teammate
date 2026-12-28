@@ -8,18 +8,19 @@ Designed as a **lightweight add-on (~100 KB)** for [STS2 AI Helper & Auto-Play (
 
 ## Prerequisites
 
-- **STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.4-rc.2`)** installed and enabled. Whenever `Sts2AiAutoPlay` updates its `COOP.snm` co-op model, `Sts2AiTeammate` automatically uses the latest weights!
+- **STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.4`)** installed and enabled. Whenever `Sts2AiAutoPlay` updates its `COOP.snm` co-op model, `Sts2AiTeammate` automatically uses the latest weights!
 
 ## Features
 
-- **In-Lobby AI Teammate Controls (`StartRunLobby`)**: Open **Multiplayer → Host** and add 1–3 AI teammates directly from the top-right Spire-styled panel, switch each bot's character (Ironclad / Silent / Defect / Regent / Necrobinder / Fool), or remove them at any time. Works for **1 Human + 1–3 AI** offline in one window as well as hybrid lobbies (**2 Humans + 1–2 AI**).
-- **Seamless Save & Load (`LoadRunLobby`)**: Loading a multiplayer save with AI teammates automatically reconnects and readies all saved bots.
-- **Full Co-op Lockstep Coverage**: AI teammates independently handle Combat (cards, potions, end turn, mid-combat card selection), Rewards, Treasure chests & shared relic voting, Rest sites (including **Mend** to heal you!), Shops, Events (shared & non-shared), and Map voting through vanilla `INetMessage` synchronization.
-- **Player-First Controls & Authentic STS2 HUD**:
-  - Reuses `sts2-ai`'s native `HudStyle.Spire` parchment ribbon & torn-edge panel art (`HudTheme` from `sts2-ai-core`).
-  - **Voting Mode**: Defaults to **Follow Human** (mirrors your map & shared event votes) with 1-click toggle to **AI Auto**.
-  - **Combat Pacing & Cooperation**: Natural 400ms default pacing (120ms / 400ms / 800ms) plus 3 co-op modes (`Free` / `Wait End` / `You 1st`).
-  - **Hotkeys**: `F6` Pause/Resume AI teammates · `F11` Collapse/Expand HUD (zero overlap with `Sts2AiAutoPlay`'s `F7–F10`).
+- **In-Lobby AI Teammate Controls & Custom Names (`StartRunLobby`)**: Open **Multiplayer → Host** and add 1–3 AI teammates directly from the top-right Spire-styled panel, pick any of the 6 characters via dropdown, customize each bot's display name (persisted automatically), or remove bots at any time. Works offline for **1 Human + 1–3 AI** in a single window as well as hybrid lobbies (**2 Humans + 1–2 AI**).
+- **Seamless Save & Load + QuickSL Compatibility (`LoadRunLobby`)**: Loading a multiplayer save with AI teammates automatically reconnects and readies all saved bots; includes zero-dependency runtime compatibility with **QuickSL** multiplayer fast save/load so AI bots auto-approve and clear reload barriers immediately.
+- **Full Co-op Lockstep Coverage**: AI teammates independently handle Combat (cards, potions, end turn, mid-combat card selection), Rewards, Treasure chests & **non-stealing shared relic voting** (waits for human pick first and avoids conflicts), Rest sites (including **Mend** to heal you!), Shops, Events (shared & non-shared), Act Boss next-act voting, and Map voting through vanilla `INetMessage` synchronization.
+- **Unified HUD Integration & Player-First Controls**:
+  - Mounts directly inside `Sts2AiAutoPlay`'s native `HudStyle.Spire` panel (single unified HUD with Compact mode sync and full 10-language localization).
+  - **Live Hand & Potion Commanding**: Inspect each AI teammate's live hand cards and potions in the HUD and click to manually order cards/potions (with inline target picker and gold `★` AI recommendation badges).
+  - **Voting Mode**: Defaults to **Follow Human** (mirrors your map & shared event votes and withdraws stale independent votes on toggle) with 1-click switch to **AI Auto**.
+  - **Combat Cooperation & Pacing**: Integrates `CoopYieldGuard` with 2 cooperation modes (**Play Together / Player First**) and the same `0.10s–2.50s` action delay presets as `Sts2AiAutoPlay`.
+  - **Hotkey**: `F6` Pause/Resume AI teammates (zero overlap with `Sts2AiAutoPlay`'s `F7–F10`).
 - **Steam Workshop Compliant**: Pure managed C#, all asset/settings I/O routed through `ModStorage`, verified by `Sts2Rl.PeAudit`.
 
 ## Building & Packaging
