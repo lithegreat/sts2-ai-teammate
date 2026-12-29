@@ -38,15 +38,17 @@ Código fuente: [url=https://github.com/lithegreat/sts2-ai-teammate]https://gith
 
 [hr][/hr]
 [h2]Actualizaciones recientes[/h2]
+[b]v0.1.2[/b]
+[list]
+[*] Gran corrección de caídas de FPS y tirones: toda la inferencia de aliados IA pasa a hilos en segundo plano con caché por bot, límite de 150 ms y omisión por huella de combate; los paneles contraídos omiten escaneos.
+[*] Ritmo de IA más pausado: todos los bots comparten una pausa (1,5 s por defecto, 0,10–5 s) desde la última carta resuelta (incluida la tuya), con ~2 s al inicio de cada turno.
+[*] Humanos primero: en eventos, hogueras, tiendas, recompensas y votos de acto, los bots esperan a todos los jugadores humanos vivos. Requiere Sts2AiAutoPlay >= 0.3.6.
+[/list]
 [b]v0.1.1[/b]
 [list]
 [*] Caché en memoria del modelo cooperativo y seguimiento del mazo compartidos con el mod principal (v0.3.5+) para menor consumo de RAM y carga más rápida.
 [*] Creación de salas cooperativas sin conexión cuando Steam está offline y corrección del bloqueo en «Esperando a otros jugadores».
 [*] En cooperativo mixto los bots esperan a todos los jugadores humanos vivos (incluida la elección de reliquias), con mayor aislamiento de cliente y estabilidad.
-[/list]
-[b]v0.1.0[/b]
-[list]
-[*] Versión inicial: 1–3 compañeros IA, HUD unificado con órdenes manuales, 10 idiomas, votación de reliquias sin robos, cambio de acto y compatibilidad con QuickSL.
 [/list]
 
 [hr][/hr]

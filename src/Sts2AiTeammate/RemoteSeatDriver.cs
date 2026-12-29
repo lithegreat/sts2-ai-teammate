@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
@@ -150,6 +151,13 @@ public sealed class RemoteSeatDriver
     private readonly Dictionary<ulong, CoopYieldGuard> _botYieldGuards = new();
     private readonly Dictionary<ulong, SpireNetCycleGuard> _botCycleGuards = new();
     private readonly BotPredictionCache _predCache = new();
+    private readonly Dictionary<ulong, CombatIdleDecision> _combatIdleCache = new();
+
+    private readonly record struct CombatIdleDecision(ulong EffectiveFp, string StatusText, bool YieldingToHuman);
+
+    private bool _hasCachedHudCombatFp;
+    private ulong _cachedHudCombatKey;
+    private List<BotStatusSnapshot>? _cachedHudCombatSnapshots;
 
     private RunState? _run;
     private RunContext? _runContext;
@@ -234,6 +242,9 @@ public sealed class RemoteSeatDriver
         _botYieldGuards.Clear();
         _botCycleGuards.Clear();
         _predCache.Clear();
+        _combatIdleCache.Clear();
+        _hasCachedHudCombatFp = false;
+        _cachedHudCombatSnapshots = null;
         RemoteChoiceRouter.ResetForRun();
         SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
     }
@@ -244,11 +255,32 @@ public sealed class RemoteSeatDriver
         long nowMs = 0,
         Func<ulong, bool>? isBotExpanded = null)
     {
-        _hudInferencePending = false;
         CombatManager? cm = CombatManager.Instance;
         bool inCombat = cm != null && cm.IsInProgress;
         CombatState? cs = inCombat ? cm!.DebugOnlyGetState() : null;
         RunManager? rm = RunManager.Instance;
+
+        ulong hudBoardFp = 0;
+        bool canCacheHud = inCombat && cs != null && rm != null
+            && !_hudInferencePending
+            && !_predCache.HasCompletedInFlight()
+            && TryComputeCombatFingerprint(cm!, rm, run, cs, out hudBoardFp);
+        ulong hudCacheKey = 0;
+        if (canCacheHud)
+        {
+            hudCacheKey = ComputeHudCacheKey(hudBoardFp, run, model, isBotExpanded);
+            if (_hasCachedHudCombatFp && hudCacheKey == _cachedHudCombatKey && _cachedHudCombatSnapshots != null)
+            {
+                return _cachedHudCombatSnapshots;
+            }
+        }
+        else if (!inCombat)
+        {
+            _hasCachedHudCombatFp = false;
+            _cachedHudCombatSnapshots = null;
+        }
+
+        _hudInferencePending = false;
 
         var list = new List<BotStatusSnapshot>(3);
         IReadOnlyList<Player> players = run.Players;
@@ -273,7 +305,7 @@ public sealed class RemoteSeatDriver
                 MaxHp = p.Creature.MaxHp,
                 Block = inCombat ? p.Creature.Block : 0,
                 Energy = pcs?.Energy ?? 0,
-                MaxEnergy = pcs?.MaxEnergy ?? p.MaxEnergy,
+                MaxEnergy = p.MaxEnergy,
                 InCombat = inCombat,
                 EndedTurn = endedTurn,
                 StatusText = status ?? TeammateLocalization.Current.StatusReady,
@@ -363,8 +395,65 @@ public sealed class RemoteSeatDriver
 
             list.Add(snap);
         }
+        if (canCacheHud && !_hudInferencePending)
+        {
+            _hasCachedHudCombatFp = true;
+            _cachedHudCombatKey = hudCacheKey;
+            _cachedHudCombatSnapshots = list;
+        }
+        else if (inCombat)
+        {
+            _hasCachedHudCombatFp = false;
+        }
         return list;
     }
+
+    private ulong ComputeHudCacheKey(
+        ulong boardFp,
+        RunState run,
+        SpireNetModel? model,
+        Func<ulong, bool>? isBotExpanded)
+    {
+        ulong h = boardFp;
+        h ^= unchecked((uint)(model == null ? 0 : RuntimeHelpers.GetHashCode(model))) * 0x9E3779B97F4A7C15UL;
+        h ^= unchecked((uint)StringComparer.Ordinal.GetHashCode(AiTeammateMod.GameLanguage)) * 1099511628211UL;
+        IReadOnlyList<Player> players = run.Players;
+        for (int i = 0; i < players.Count; i++)
+        {
+            ulong netId = players[i].NetId;
+            if (!AiBotIds.IsBotId(netId))
+            {
+                continue;
+            }
+            bool exp = isBotExpanded == null || isBotExpanded(netId);
+            h = (h ^ (exp ? 1UL : 0UL)) * 1099511628211UL;
+            if (_botStatus.TryGetValue(netId, out string? st) && st != null)
+            {
+                h = (h ^ unchecked((uint)StringComparer.Ordinal.GetHashCode(st))) * 1099511628211UL;
+            }
+        }
+        return h;
+    }
+
+    private static bool TryComputeCombatFingerprint(
+        CombatManager cm,
+        RunManager rm,
+        RunState run,
+        CombatState cs,
+        out ulong fingerprint)
+    {
+        if (!CoreApiVersion.Supports(requiredMajor: 1, minMinor: 2))
+        {
+            fingerprint = 0;
+            return false;
+        }
+        fingerprint = ComputeCombatFingerprintCore(cm, rm, run, cs);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong ComputeCombatFingerprintCore(CombatManager cm, RunManager rm, RunState run, CombatState cs)
+        => CombatStateFingerprint.ComputeCombatState(cm, rm, run, cs);
 
     private void AnnotateCombatRecommendation(
         CombatManager cm,
@@ -879,6 +968,17 @@ public sealed class RemoteSeatDriver
         bool anyHumanYield = false;
         bool anyBotPendingInference = false;
 
+        ulong rawBoardFp = 0;
+        bool hasBoardFp = cs != null && TryComputeCombatFingerprint(cm, rm, run, cs, out rawBoardFp);
+        ulong effectiveFp = 0;
+        if (hasBoardFp)
+        {
+            effectiveFp = rawBoardFp;
+            effectiveFp ^= unchecked((uint)_episodeId) * 0x9E3779B97F4A7C15UL;
+            effectiveFp ^= unchecked((uint)RuntimeHelpers.GetHashCode(model)) * 1099511628211UL;
+            effectiveFp ^= ((ulong)(int)prefs.CombatCoopMode << 32) ^ (humanReadyToEndTurn ? 1UL : 0UL) ^ ((ulong)(uint)(choosingHumanSeat + 2) << 40);
+        }
+
         for (int seat = 0; seat < players.Count; seat++)
         {
             Player bot = players[seat];
@@ -901,6 +1001,19 @@ public sealed class RemoteSeatDriver
             if (prefs.CombatCoopMode == TeammateCombatCoopMode.PlayerFirst && !humanReadyToEndTurn)
             {
                 _botStatus[bot.NetId] = loc.StatusWaitingYou;
+                continue;
+            }
+
+            // Fast zero-Hook skip when this bot already evaluated this exact combat state and is waiting on human.
+            if (hasBoardFp
+                && _combatIdleCache.TryGetValue(bot.NetId, out CombatIdleDecision cachedIdle)
+                && cachedIdle.EffectiveFp == effectiveFp)
+            {
+                _botStatus[bot.NetId] = cachedIdle.StatusText;
+                if (cachedIdle.YieldingToHuman)
+                {
+                    anyHumanYield = true;
+                }
                 continue;
             }
 
@@ -973,6 +1086,10 @@ public sealed class RemoteSeatDriver
             if (chosenIdx < 0 || chosenIdx >= n)
             {
                 _botStatus[bot.NetId] = loc.StatusWaitingYou;
+                if (hasBoardFp)
+                {
+                    _combatIdleCache[bot.NetId] = new CombatIdleDecision(effectiveFp, loc.StatusWaitingYou, YieldingToHuman: false);
+                }
                 continue;
             }
 
@@ -1003,13 +1120,18 @@ public sealed class RemoteSeatDriver
                     && !AiBotIds.IsBotId(players[yieldTargetSeat].NetId);
 
                 string yieldLabel = FormatYieldActionLabel(_decision, yieldDec.TeammateActionIndex, loc);
-                _botStatus[bot.NetId] = string.IsNullOrEmpty(yieldLabel)
+                string yieldStatus = string.IsNullOrEmpty(yieldLabel)
                     ? loc.StatusWaitingYou
                     : loc.StatusYieldTo(yieldLabel);
+                _botStatus[bot.NetId] = yieldStatus;
 
                 if (yieldingToHuman)
                 {
                     anyHumanYield = true;
+                    if (hasBoardFp)
+                    {
+                        _combatIdleCache[bot.NetId] = new CombatIdleDecision(effectiveFp, yieldStatus, YieldingToHuman: true);
+                    }
                 }
                 else
                 {
@@ -1032,6 +1154,7 @@ public sealed class RemoteSeatDriver
 
             if (DispatchCombatAction(host, rm, bot, action))
             {
+                _combatIdleCache.Clear();
                 _lastActivityMs = nowMs;
                 _botsActedThisTurn = true;
                 _botStatus[bot.NetId] = FormatCombatStatus(action, loc);
@@ -1045,6 +1168,7 @@ public sealed class RemoteSeatDriver
         {
             if (DispatchCombatAction(host, rm, aiCycleFallbackBot, aiCycleFallbackAction))
             {
+                _combatIdleCache.Clear();
                 _lastActivityMs = nowMs;
                 _botsActedThisTurn = true;
                 _botStatus[aiCycleFallbackBot.NetId] = FormatCombatStatus(aiCycleFallbackAction, loc);

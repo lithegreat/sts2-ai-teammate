@@ -40,8 +40,10 @@ public sealed class TeammateHudOverlay : IHostHudExtension
 
     private readonly HashSet<ulong> _collapsedBots = new();
     private readonly HashSet<ulong> _compactExpandedBots = new();
+    private readonly Dictionary<ulong, Label> _botStatusLabels = new();
     private PendingManualTarget? _pendingTarget;
     private string _lastRenderSignature = string.Empty;
+    private string _lastToolbarSignature = string.Empty;
 
     private HudStyle _hostStyle = HudStyle.Spire;
     private string _hostLang = "eng";
@@ -92,7 +94,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             AiTeammateMod.Preferences.Paused = !AiTeammateMod.Preferences.Paused;
             AiTeammateMod.SavePreferences();
-            _lastRenderSignature = string.Empty;
+            _lastToolbarSignature = string.Empty;
             ApplyTheme();
         };
         _toolbarRow.AddChild(_pauseBtn);
@@ -102,7 +104,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             AiTeammateMod.Preferences.CycleVotingMode();
             AiTeammateMod.SavePreferences();
-            _lastRenderSignature = string.Empty;
+            _lastToolbarSignature = string.Empty;
             ApplyTheme();
         };
         _toolbarRow.AddChild(_voteBtn);
@@ -112,7 +114,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             AiTeammateMod.Preferences.StepSpeed(1);
             AiTeammateMod.SavePreferences();
-            _lastRenderSignature = string.Empty;
+            _lastToolbarSignature = string.Empty;
         };
         _speedBtn.GuiInput += ev =>
         {
@@ -120,7 +122,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             {
                 AiTeammateMod.Preferences.StepSpeed(-1);
                 AiTeammateMod.SavePreferences();
-                _lastRenderSignature = string.Empty;
+                _lastToolbarSignature = string.Empty;
             }
         };
         _toolbarRow.AddChild(_speedBtn);
@@ -130,7 +132,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         {
             AiTeammateMod.Preferences.CycleCombatCoopMode();
             AiTeammateMod.SavePreferences();
-            _lastRenderSignature = string.Empty;
+            _lastToolbarSignature = string.Empty;
         };
         _toolbarRow.AddChild(_coopBtn);
 
@@ -160,11 +162,15 @@ public sealed class TeammateHudOverlay : IHostHudExtension
                 _voteBtn = null;
                 _speedBtn = null;
                 _coopBtn = null;
+                _botStatusLabels.Clear();
                 _lastRenderSignature = string.Empty;
+                _lastToolbarSignature = string.Empty;
             }
         };
 
+        _botStatusLabels.Clear();
         _lastRenderSignature = string.Empty;
+        _lastToolbarSignature = string.Empty;
         ApplyCompactLayout();
         ApplyTheme();
         return _root;
@@ -175,6 +181,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         _hostStyle = style;
         _hostLang = string.IsNullOrWhiteSpace(language) ? AiTeammateMod.GameLanguage : language;
         _lastRenderSignature = string.Empty;
+        _lastToolbarSignature = string.Empty;
         ApplyTheme();
     }
 
@@ -191,6 +198,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             _compactExpandedBots.Clear();
         }
         _lastRenderSignature = string.Empty;
+        _lastToolbarSignature = string.Empty;
         ApplyCompactLayout();
     }
 
@@ -249,52 +257,70 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             }
         }
 
-        string sig = ComputeRenderSignature(bots, warningBanner, prefs);
+        string toolbarSig = ComputeToolbarSignature(bots.Count, warningBanner, prefs);
+        if (!string.Equals(toolbarSig, _lastToolbarSignature, StringComparison.Ordinal))
+        {
+            _lastToolbarSignature = toolbarSig;
+            if (_sectionHeading != null)
+            {
+                string modelTag = AiTeammateMod.ActiveModelName.Replace(".snm", "", StringComparison.OrdinalIgnoreCase);
+                _sectionHeading.Text = loc.HudHeading(bots.Count, modelTag);
+            }
+
+            if (_pauseBtn != null)
+            {
+                _pauseBtn.Text = prefs.Paused ? loc.BtnResume : loc.BtnPause;
+                _pauseBtn.TooltipText = loc.TipPause;
+            }
+            if (_voteBtn != null)
+            {
+                bool follow = prefs.VotingMode == TeammateVotingMode.FollowHuman;
+                _voteBtn.Text = follow ? loc.BtnVoteFollow : loc.BtnVoteAi;
+                _voteBtn.TooltipText = follow ? loc.TipVoteFollow : loc.TipVoteAi;
+            }
+            if (_speedBtn != null)
+            {
+                float sec = prefs.ActionDelaySeconds;
+                _speedBtn.Text = $"{sec:0.00}s";
+                _speedBtn.TooltipText = loc.TipSpeed;
+            }
+            if (_coopBtn != null)
+            {
+                bool together = prefs.CombatCoopMode == TeammateCombatCoopMode.PlayTogether;
+                _coopBtn.Text = together ? loc.BtnCoopTogether : loc.BtnCoopYouFirst;
+                _coopBtn.TooltipText = together ? loc.TipCoopTogether : loc.TipCoopYouFirst;
+            }
+
+            if (_alertPanel != null && _alertLabel != null)
+            {
+                bool hasWarn = !_hostCompact && !string.IsNullOrWhiteSpace(warningBanner);
+                _alertPanel.Visible = hasWarn;
+                if (hasWarn)
+                {
+                    _alertLabel.Text = warningBanner;
+                }
+            }
+        }
+
+        // Structural signature excludes StatusText so status-only changes update labels in-place without
+        // QueueFree + AddChild rebuilding the entire Godot Control subtree.
+        string sig = ComputeRenderSignature(bots, prefs);
         if (string.Equals(sig, _lastRenderSignature, StringComparison.Ordinal))
         {
+            for (int i = 0; i < bots.Count; i++)
+            {
+                BotStatusSnapshot b = bots[i];
+                if (_botStatusLabels.TryGetValue(b.BotId, out Label? lbl)
+                    && GodotObject.IsInstanceValid(lbl)
+                    && !string.Equals(lbl.Text, b.StatusText, StringComparison.Ordinal))
+                {
+                    lbl.Text = b.StatusText;
+                }
+            }
             return;
         }
         _lastRenderSignature = sig;
-
-        if (_sectionHeading != null)
-        {
-            string modelTag = AiTeammateMod.ActiveModelName.Replace(".snm", "", StringComparison.OrdinalIgnoreCase);
-            _sectionHeading.Text = loc.HudHeading(bots.Count, modelTag);
-        }
-
-        if (_pauseBtn != null)
-        {
-            _pauseBtn.Text = prefs.Paused ? loc.BtnResume : loc.BtnPause;
-            _pauseBtn.TooltipText = loc.TipPause;
-        }
-        if (_voteBtn != null)
-        {
-            bool follow = prefs.VotingMode == TeammateVotingMode.FollowHuman;
-            _voteBtn.Text = follow ? loc.BtnVoteFollow : loc.BtnVoteAi;
-            _voteBtn.TooltipText = follow ? loc.TipVoteFollow : loc.TipVoteAi;
-        }
-        if (_speedBtn != null)
-        {
-            float sec = prefs.ActionDelaySeconds;
-            _speedBtn.Text = $"{sec:0.00}s";
-            _speedBtn.TooltipText = loc.TipSpeed;
-        }
-        if (_coopBtn != null)
-        {
-            bool together = prefs.CombatCoopMode == TeammateCombatCoopMode.PlayTogether;
-            _coopBtn.Text = together ? loc.BtnCoopTogether : loc.BtnCoopYouFirst;
-            _coopBtn.TooltipText = together ? loc.TipCoopTogether : loc.TipCoopYouFirst;
-        }
-
-        if (_alertPanel != null && _alertLabel != null)
-        {
-            bool hasWarn = !_hostCompact && !string.IsNullOrWhiteSpace(warningBanner);
-            _alertPanel.Visible = hasWarn;
-            if (hasWarn)
-            {
-                _alertLabel.Text = warningBanner;
-            }
-        }
+        _botStatusLabels.Clear();
 
         foreach (Node child in _botsBox.GetChildren())
         {
@@ -380,6 +406,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         statusLbl.AddThemeFontSizeOverride("font_size", 11);
         statusLbl.AddThemeColorOverride("font_color", HudTheme.GetActionProbColor(_hostStyle, isTop: false));
         HudTheme.ApplyLabelEmphasis(statusLbl, _hostStyle, lang, bold: false, outlineSize: 1);
+        _botStatusLabels[botId] = statusLbl;
         rowBox.AddChild(statusLbl);
 
         container.AddChild(rowPanel);
@@ -612,14 +639,15 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         }
     }
 
-    private string ComputeRenderSignature(IReadOnlyList<BotStatusSnapshot> bots, string? warningBanner, TeammatePreferences prefs)
+    private string ComputeToolbarSignature(int botCount, string? warningBanner, TeammatePreferences prefs)
+    {
+        return $"{(int)_hostStyle}|{_hostLang}|{_hostCompact}|{botCount}|{AiTeammateMod.ActiveModelName}|{prefs.Paused}|{(int)prefs.VotingMode}|{prefs.ActionGapPresetIndex}|{(int)prefs.CombatCoopMode}|{warningBanner ?? ""}";
+    }
+
+    private string ComputeRenderSignature(IReadOnlyList<BotStatusSnapshot> bots, TeammatePreferences prefs)
     {
         var sb = new StringBuilder(256);
-        sb.Append((int)_hostStyle).Append('|').Append(_hostLang).Append('|').Append(_hostCompact).Append('|')
-          .Append(AiTeammateMod.ActiveModelName).Append('|')
-          .Append(prefs.Paused).Append('|').Append((int)prefs.VotingMode).Append('|')
-          .Append(prefs.ActionGapPresetIndex).Append('|').Append((int)prefs.CombatCoopMode).Append('|')
-          .Append(warningBanner ?? "").Append('|');
+        sb.Append((int)_hostStyle).Append('|').Append(_hostLang).Append('|').Append(_hostCompact).Append('|');
         if (_pendingTarget != null)
         {
             sb.Append("T:").Append(_pendingTarget.BotId).Append(':').Append(_pendingTarget.Label).Append(':')
@@ -630,8 +658,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             BotStatusSnapshot b = bots[i];
             sb.Append(b.BotId).Append(':').Append(IsBotExpanded(b.BotId)).Append(':')
               .Append(b.Name).Append(':').Append(b.Hp > 0 ? 'A' : 'D').Append(':')
-              .Append(b.InCombat).Append(':').Append(b.EndedTurn).Append(':').Append(b.EndTurnRecommended).Append(':')
-              .Append(b.StatusText).Append('#');
+              .Append(b.InCombat).Append(':').Append(b.EndedTurn).Append(':').Append(b.EndTurnRecommended).Append('#');
             for (int c = 0; c < b.HandCards.Count; c++)
             {
                 BotHandCardView card = b.HandCards[c];
