@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
@@ -148,6 +149,7 @@ public sealed class RemoteSeatDriver
     private readonly Dictionary<ulong, CachedBotRecommendation> _recCache = new();
     private readonly Dictionary<ulong, CoopYieldGuard> _botYieldGuards = new();
     private readonly Dictionary<ulong, SpireNetCycleGuard> _botCycleGuards = new();
+    private readonly BotPredictionCache _predCache = new();
 
     private RunState? _run;
     private RunContext? _runContext;
@@ -158,12 +160,20 @@ public sealed class RemoteSeatDriver
     /// <summary>Votes, chest opening and catch-up after the humans left a room are never slowed below this.</summary>
     private const int QuickActionDelayMs = 250;
 
+    /// <summary>Throttle interval (~6.6 Hz, aligned with Sts2AiAutoPlay) for periodic AI state evaluation.</summary>
+    private const int EvalIntervalMs = 150;
+
     // Pacing shared by all teammates.
     private long _lastActivityMs;
+    private long _lastCombatEvalMs = long.MinValue;
+    private long _lastNonCombatEvalMs = long.MinValue;
+    private bool _hudInferencePending;
     private CombatState? _pacedCombat;
     private int _pacedRound;
     private long _turnOpenedMs;
     private bool _botsActedThisTurn;
+
+    public bool HasCompletedHudPrediction => _hudInferencePending && _predCache.HasCompletedInFlight();
 
     public RemoteSeatDriver(FrameSource frames)
     {
@@ -209,6 +219,9 @@ public sealed class RemoteSeatDriver
         _episodeId++;
         _stepId = 0;
         _lastActivityMs = 0;
+        _lastCombatEvalMs = long.MinValue;
+        _lastNonCombatEvalMs = long.MinValue;
+        _hudInferencePending = false;
         _pacedCombat = null;
         _botStatus.Clear();
         _shopLeftThisRoom.Clear();
@@ -220,12 +233,18 @@ public sealed class RemoteSeatDriver
         _recCache.Clear();
         _botYieldGuards.Clear();
         _botCycleGuards.Clear();
+        _predCache.Clear();
         RemoteChoiceRouter.ResetForRun();
         SpireAdvisor.SpireObsBridge.RegisterRunContextProvider(AiTeammateMod.ModId, () => _runContext);
     }
 
-    public List<BotStatusSnapshot> BuildStatusSnapshots(RunState run, SpireNetModel? model = null)
+    public List<BotStatusSnapshot> BuildStatusSnapshots(
+        RunState run,
+        SpireNetModel? model = null,
+        long nowMs = 0,
+        Func<ulong, bool>? isBotExpanded = null)
     {
+        _hudInferencePending = false;
         CombatManager? cm = CombatManager.Instance;
         bool inCombat = cm != null && cm.IsInProgress;
         CombatState? cs = inCombat ? cm!.DebugOnlyGetState() : null;
@@ -259,6 +278,14 @@ public sealed class RemoteSeatDriver
                 EndedTurn = endedTurn,
                 StatusText = status ?? TeammateLocalization.Current.StatusReady,
             };
+
+            // Collapsed teammate cards do not display hand, potions, or recommendation stars; skip work for them.
+            bool expanded = isBotExpanded == null || isBotExpanded(p.NetId);
+            if (!expanded)
+            {
+                list.Add(snap);
+                continue;
+            }
 
             if (inCombat && pcs != null && cs != null && p.Creature.IsAlive)
             {
@@ -331,7 +358,7 @@ public sealed class RemoteSeatDriver
 
             if (inCombat && !endedTurn && model != null && rm != null && cs != null && p.Creature.IsAlive)
             {
-                AnnotateCombatRecommendation(cm!, rm, run, cs, p, s, model, snap);
+                AnnotateCombatRecommendation(cm!, rm, run, cs, p, s, model, snap, nowMs);
             }
 
             list.Add(snap);
@@ -347,12 +374,13 @@ public sealed class RemoteSeatDriver
         Player bot,
         int seat,
         SpireNetModel model,
-        BotStatusSnapshot snap)
+        BotStatusSnapshot snap,
+        long nowMs)
     {
         string key = BuildCombatRecommendKey(cm, run, cs, bot, snap);
         if (!_recCache.TryGetValue(bot.NetId, out CachedBotRecommendation? rec) || !string.Equals(rec.StateKey, key, StringComparison.Ordinal))
         {
-            rec = ComputeCombatRecommendation(cm, rm, run, bot, seat, model, key);
+            rec = TryComputeCombatRecommendationAsync(cm, rm, run, bot, seat, model, key, nowMs);
             if (rec != null)
             {
                 _recCache[bot.NetId] = rec;
@@ -448,17 +476,27 @@ public sealed class RemoteSeatDriver
         }
     }
 
-    private CachedBotRecommendation? ComputeCombatRecommendation(
+    private CachedBotRecommendation? TryComputeCombatRecommendationAsync(
         CombatManager cm,
         RunManager rm,
         RunState run,
         Player bot,
         int seat,
         SpireNetModel model,
-        string stateKey)
+        string stateKey,
+        long nowMs)
     {
         try
         {
+            if (_predCache.IsWaitingForInFlight(bot.NetId))
+            {
+                _hudInferencePending = true;
+                return null;
+            }
+            if (CombatReadiness.Engine(cm, rm, out _) != NotReady.Ready)
+            {
+                return null;
+            }
             if (_runContext == null)
             {
                 _runContext = new RunContext(run, _counters);
@@ -471,8 +509,27 @@ public sealed class RemoteSeatDriver
             SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext);
             _frames.SetResetFlags(model.ResetFlags);
             byte[] frame = _frames.Encode(_decision, _episodeId, ++_stepId, autoSteps: 0);
-            List<int> bans = BuildBotBans(_decision, run, bot, seat);
-            SpireNetPrediction pred = model.Predict(frame, bans.Count > 0 ? bans.ToArray() : ReadOnlySpan<int>.Empty);
+            ulong frameHash = FrameSource.ContentHash(frame);
+            int[] filteredBans = SpireNetCycleGuard.FilterExtraBans(BuildBotBans(_decision, run, bot, seat), _decision.Actions.Count);
+
+            BotPredictionStatus predStatus = _predCache.TryGetOrStart(
+                bot.NetId,
+                model,
+                frameHash,
+                filteredBans,
+                () => StartModelPrediction(model, frame, filteredBans),
+                nowMs,
+                out SpireNetPrediction? pred,
+                out _);
+            if (predStatus == BotPredictionStatus.Pending)
+            {
+                _hudInferencePending = true;
+                return null;
+            }
+            if (predStatus != BotPredictionStatus.Ready || pred == null)
+            {
+                return null;
+            }
 
             var candidates = new List<SeatActionCandidate>(_decision.Actions.Count);
             for (int i = 0; i < _decision.Actions.Count; i++)
@@ -482,7 +539,7 @@ public sealed class RemoteSeatDriver
             }
             int bestIdx = TeammateDecisionLogic.SelectBestBotAction(
                 pred.Logits, candidates, seat, isCombat: true, humanReadyToEndTurn: true,
-                TeammateCombatCoopMode.PlayTogether, bans);
+                TeammateCombatCoopMode.PlayTogether, filteredBans);
             if (bestIdx < 0 || bestIdx >= _decision.Actions.Count)
             {
                 return null;
@@ -504,6 +561,18 @@ public sealed class RemoteSeatDriver
         {
             return null;
         }
+    }
+
+    private static Task<SpireNetPrediction> StartModelPrediction(SpireNetModel model, byte[] frameBytes, int[] filteredBans)
+    {
+        int[] bansCopy = filteredBans.Length == 0 ? Array.Empty<int>() : (int[])filteredBans.Clone();
+        return Task.Run(() => model.Predict(SpireNetFrame.Parse(frameBytes), bansCopy));
+    }
+
+    private static Task<SpireNetPrediction> StartModelPrediction(SpireNetModel model, SpireNetFrame parsedFrame, int[] filteredBans)
+    {
+        int[] bansCopy = filteredBans.Length == 0 ? Array.Empty<int>() : (int[])filteredBans.Clone();
+        return Task.Run(() => model.Predict(parsedFrame, bansCopy));
     }
 
     private static List<BotTargetView> CollectCardTargets(CardModel card, Player owner, CombatState cs)
@@ -590,6 +659,7 @@ public sealed class RemoteSeatDriver
         if (!ReferenceEquals(_lastRoom, run.CurrentRoom))
         {
             _lastRoom = run.CurrentRoom;
+            _lastNonCombatEvalMs = long.MinValue;
             _shopLeftThisRoom.Clear();
             _chestOpenedThisRoom.Clear();
             _actChangeVotedThisRoom.Clear();
@@ -612,10 +682,12 @@ public sealed class RemoteSeatDriver
         }
 
         // Priority 1: Always resolve pending remote player choices first so the lockstep queue never stalls.
-        if (RemoteChoiceRouter.TryDequeue(out RemoteChoiceRouter.PendingRemoteChoice pending))
+        if (RemoteChoiceRouter.TryPeek(out RemoteChoiceRouter.PendingRemoteChoice pending))
         {
-            ResolvePendingRemoteChoice(rm, run, host, model, pending);
-            _lastActivityMs = nowMs;
+            if (ResolvePendingRemoteChoice(rm, run, host, model, pending, nowMs))
+            {
+                _lastActivityMs = nowMs;
+            }
             return;
         }
 
@@ -774,6 +846,21 @@ public sealed class RemoteSeatDriver
         }
         bool pacingReady = TeammateDecisionLogic.IsCombatPacingReady(
             nowMs, _lastActivityMs, _turnOpenedMs, _botsActedThisTurn, prefs.ActionDelayMs);
+        if (!pacingReady)
+        {
+            return;
+        }
+
+        // Throttle periodic combat evaluation (~6.6 Hz), except wake immediately when an in-flight
+        // background prediction finishes so AI responsiveness stays crisp without blocking every frame.
+        if (!_predCache.HasCompletedInFlight()
+            && _lastCombatEvalMs != long.MinValue
+            && nowMs - _lastCombatEvalMs < EvalIntervalMs)
+        {
+            return;
+        }
+        _lastCombatEvalMs = nowMs;
+
         int choosingHumanSeat = -1;
         for (int s = 0; s < players.Count; s++)
         {
@@ -790,6 +877,7 @@ public sealed class RemoteSeatDriver
         LegalAction aiCycleFallbackAction = default;
         float aiCycleFallbackProb = -1f;
         bool anyHumanYield = false;
+        bool anyBotPendingInference = false;
 
         for (int seat = 0; seat < players.Count; seat++)
         {
@@ -809,8 +897,16 @@ public sealed class RemoteSeatDriver
                 continue;
             }
 
-            if (!pacingReady)
+            // PlayerFirst mode: defer completely before enumerating/encoding until human ends turn.
+            if (prefs.CombatCoopMode == TeammateCombatCoopMode.PlayerFirst && !humanReadyToEndTurn)
             {
+                _botStatus[bot.NetId] = loc.StatusWaitingYou;
+                continue;
+            }
+
+            if (_predCache.IsWaitingForInFlight(bot.NetId))
+            {
+                anyBotPendingInference = true;
                 continue;
             }
 
@@ -822,17 +918,33 @@ public sealed class RemoteSeatDriver
 
             SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-            // WaitHumanFirst mode: defer completely until human ends turn.
-            if (prefs.CombatCoopMode == TeammateCombatCoopMode.PlayerFirst && !humanReadyToEndTurn)
-            {
-                _botStatus[bot.NetId] = loc.StatusWaitingYou;
-                continue;
-            }
-
             _frames.SetResetFlags(model.ResetFlags);
             byte[] frame = _frames.Encode(_decision, _episodeId, ++_stepId, autoSteps: 0);
+            ulong stateHash = FrameSource.ContentHash(frame);
             int[] filteredBans = SpireNetCycleGuard.FilterExtraBans(BuildBotBans(_decision, run, bot, seat), _decision.Actions.Count);
-            SpireNetPrediction pred = model.Predict(frame, filteredBans);
+
+            BotPredictionStatus predStatus = _predCache.TryGetOrStart(
+                bot.NetId,
+                model,
+                stateHash,
+                filteredBans,
+                () => StartModelPrediction(model, frame, filteredBans),
+                nowMs,
+                out SpireNetPrediction? pred,
+                out string? predErr);
+            if (predStatus == BotPredictionStatus.Pending)
+            {
+                anyBotPendingInference = true;
+                continue;
+            }
+            if (predStatus != BotPredictionStatus.Ready || pred == null)
+            {
+                if (!string.IsNullOrEmpty(predErr))
+                {
+                    GD.PrintErr($"[Sts2AiTeammate] Combat inference failed for seat {seat}: {predErr}");
+                }
+                continue;
+            }
 
             // Evaluate shared CoopYieldGuard (unlimited wait for human players; joint turn-order priority across AI bots).
             int n = _decision.Actions.Count;
@@ -871,7 +983,6 @@ public sealed class RemoteSeatDriver
                 _botYieldGuards[bot.NetId] = yieldGuard;
             }
 
-            ulong stateHash = FrameSource.ContentHash(frame);
             CoopYieldDecision yieldDec = yieldGuard.Evaluate(
                 seat,
                 actionSeats,
@@ -930,7 +1041,7 @@ public sealed class RemoteSeatDriver
         }
 
         // Anti-deadlock breaker: if AI bots only yielded to each other (never to a human), let the highest-prob bot go.
-        if (!anyHumanYield && aiCycleFallbackBot != null)
+        if (!anyHumanYield && !anyBotPendingInference && aiCycleFallbackBot != null)
         {
             if (DispatchCombatAction(host, rm, aiCycleFallbackBot, aiCycleFallbackAction))
             {
@@ -1063,6 +1174,14 @@ public sealed class RemoteSeatDriver
         {
             return;
         }
+        if (!_predCache.HasCompletedInFlight()
+            && _lastNonCombatEvalMs != long.MinValue
+            && nowMs - _lastNonCombatEvalMs < EvalIntervalMs)
+        {
+            return;
+        }
+        _lastNonCombatEvalMs = nowMs;
+
         // Votes and chests only need the quick delay. Other room actions use the shared gap while a human is
         // still in the room, and catch up quickly once they have all left so nobody waits for the party.
         bool gapElapsed = humansLeft || TeammateDecisionLogic.IsPacingReady(nowMs, _lastActivityMs, prefs.ActionDelayMs);
@@ -1088,10 +1207,14 @@ public sealed class RemoteSeatDriver
                 {
                     continue;
                 }
-                if (TryStepBotRewards(rm, run, host, model, bot, seat, loc))
+                if (TryStepBotRewards(rm, run, host, model, bot, seat, nowMs, loc, out bool rewardsPending))
                 {
                     _lastActivityMs = nowMs;
                     return;
+                }
+                if (rewardsPending)
+                {
+                    continue;
                 }
             }
 
@@ -1099,10 +1222,10 @@ public sealed class RemoteSeatDriver
             bool acted = false;
             bool roomPending = room switch
             {
-                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, loc, out acted),
-                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, lastBoss, gapElapsed, loc, out acted),
-                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, humansLeft, gapElapsed, loc, out acted),
-                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, lastBoss, gapElapsed, loc, out acted),
+                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, nowMs, loc, out acted),
+                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, lastBoss, gapElapsed, nowMs, loc, out acted),
+                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, humansLeft, gapElapsed, nowMs, loc, out acted),
+                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, lastBoss, gapElapsed, nowMs, loc, out acted),
                 _ => false,
             };
 
@@ -1132,7 +1255,7 @@ public sealed class RemoteSeatDriver
             }
 
             // 4. Map voting when room is finished and travel is allowed.
-            if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, loc))
+            if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, nowMs, loc))
             {
                 _lastActivityMs = nowMs;
                 return;
@@ -1225,8 +1348,9 @@ public sealed class RemoteSeatDriver
         return true;
     }
 
-    private bool TryStepBotRewards(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc)
+    private bool TryStepBotRewards(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, long nowMs, TeammateStrings loc, out bool pending)
     {
+        pending = false;
         RewardsSetSynchronizer? rss = rm.RewardsSetSynchronizer;
         if (rss == null || seat >= rss._rewardStates.Count)
         {
@@ -1300,7 +1424,14 @@ public sealed class RemoteSeatDriver
 
         if (chosenIdx < 0)
         {
-            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+            BotPredictionStatus predStatus = TryInferBestActionForSeat(
+                model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+                TeammateCombatCoopMode.PlayTogether, nowMs, out chosenIdx);
+            if (predStatus == BotPredictionStatus.Pending)
+            {
+                pending = true;
+                return false;
+            }
         }
 
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
@@ -1349,7 +1480,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotTreasure(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TreasureRoom room, Player bot, int seat, TeammateStrings loc, out bool acted)
+    private bool TryStepBotTreasure(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TreasureRoom room, Player bot, int seat, long nowMs, TeammateStrings loc, out bool acted)
     {
         acted = false;
         if (!_chestOpenedThisRoom.Contains(bot.NetId))
@@ -1425,7 +1556,13 @@ public sealed class RemoteSeatDriver
             }
         }
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether, extraActionBans);
+        BotPredictionStatus predStatus = TryInferBestActionForSeat(
+            model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+            TeammateCombatCoopMode.PlayTogether, nowMs, out int chosenIdx, extraActionBans);
+        if (predStatus == BotPredictionStatus.Pending)
+        {
+            return true;
+        }
         if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count && _decision.Actions[chosenIdx].Verb == Verb.ChooseOption)
         {
             int relicIdx = _decision.Actions[chosenIdx].Source.Index;
@@ -1439,7 +1576,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool lastBoss, bool gapElapsed, TeammateStrings loc, out bool acted)
+    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool lastBoss, bool gapElapsed, long nowMs, TeammateStrings loc, out bool acted)
     {
         acted = false;
         RestSiteSynchronizer? sync = rm.RestSiteSynchronizer;
@@ -1465,7 +1602,13 @@ public sealed class RemoteSeatDriver
         }
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+        BotPredictionStatus predStatus = TryInferBestActionForSeat(
+            model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+            TeammateCombatCoopMode.PlayTogether, nowMs, out int chosenIdx);
+        if (predStatus == BotPredictionStatus.Pending)
+        {
+            return true;
+        }
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
             return false;
@@ -1499,7 +1642,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool humansLeft, bool gapElapsed, TeammateStrings loc, out bool acted)
+    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool humansLeft, bool gapElapsed, long nowMs, TeammateStrings loc, out bool acted)
     {
         acted = false;
         if (_shopLeftThisRoom.Contains(bot.NetId))
@@ -1528,7 +1671,13 @@ public sealed class RemoteSeatDriver
 
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-        int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+        BotPredictionStatus predStatus = TryInferBestActionForSeat(
+            model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+            TeammateCombatCoopMode.PlayTogether, nowMs, out int chosenIdx);
+        if (predStatus == BotPredictionStatus.Pending)
+        {
+            return true;
+        }
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
             _shopLeftThisRoom.Add(bot.NetId);
@@ -1559,7 +1708,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool lastBoss, bool gapElapsed, TeammateStrings loc, out bool acted)
+    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool lastBoss, bool gapElapsed, long nowMs, TeammateStrings loc, out bool acted)
     {
         acted = false;
         EventSynchronizer? sync = rm.EventSynchronizer;
@@ -1645,7 +1794,13 @@ public sealed class RemoteSeatDriver
 
         if (chosenIdx < 0)
         {
-            chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+            BotPredictionStatus predStatus = TryInferBestActionForSeat(
+                model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+                TeammateCombatCoopMode.PlayTogether, nowMs, out chosenIdx);
+            if (predStatus == BotPredictionStatus.Pending)
+            {
+                return true;
+            }
         }
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
@@ -1689,12 +1844,36 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotMapVote(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, TeammateStrings loc)
+    private bool TryStepBotMapVote(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, long nowMs, TeammateStrings loc)
     {
         MapSelectionSynchronizer? mapSync = rm.MapSelectionSynchronizer;
         if (mapSync == null || !Hook.ShouldProceedToNextMapPoint(run))
         {
             return false;
+        }
+
+        MapVote? botVote = mapSync.GetVote(bot);
+        Player? localHuman = LocalContext.GetMe(run);
+        MapVote? humanVote = localHuman != null ? mapSync.GetVote(localHuman) : null;
+
+        // Fast-path skip before building Map decision & SealDecision when no vote update is needed.
+        if (prefs.VotingMode == TeammateVotingMode.AiIndependent && botVote.HasValue)
+        {
+            _botStatus[bot.NetId] = loc.StatusMapVoted;
+            return false;
+        }
+        if (prefs.VotingMode == TeammateVotingMode.FollowHuman)
+        {
+            if (!humanVote.HasValue && !botVote.HasValue)
+            {
+                _botStatus[bot.NetId] = loc.StatusWaitMapVote;
+                return false;
+            }
+            if (botVote.HasValue && humanVote.HasValue && botVote.Value.coord.Equals(humanVote.Value.coord))
+            {
+                _botStatus[bot.NetId] = loc.StatusMapVoted;
+                return false;
+            }
         }
 
         if (!RoomDecisions.Map(run, _mapCtx, _decision, seat) || _decision.Actions.Count == 0)
@@ -1703,10 +1882,6 @@ public sealed class RemoteSeatDriver
         }
 
         SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
-
-        MapVote? botVote = mapSync.GetVote(bot);
-        Player? localHuman = LocalContext.GetMe(run);
-        MapVote? humanVote = localHuman != null ? mapSync.GetVote(localHuman) : null;
 
         int mirroredIdx = -1;
         if (humanVote.HasValue)
@@ -1748,9 +1923,21 @@ public sealed class RemoteSeatDriver
             return true;
         }
 
-        int chosenIdx = resolution.Kind == VoteResolutionKind.UseMirroredIndex
-            ? resolution.ActionIndex
-            : InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+        int chosenIdx;
+        if (resolution.Kind == VoteResolutionKind.UseMirroredIndex)
+        {
+            chosenIdx = resolution.ActionIndex;
+        }
+        else
+        {
+            BotPredictionStatus predStatus = TryInferBestActionForSeat(
+                model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+                TeammateCombatCoopMode.PlayTogether, nowMs, out chosenIdx);
+            if (predStatus == BotPredictionStatus.Pending)
+            {
+                return false;
+            }
+        }
 
         if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
         {
@@ -1770,14 +1957,19 @@ public sealed class RemoteSeatDriver
         return true;
     }
 
-    private void ResolvePendingRemoteChoice(
+    private bool ResolvePendingRemoteChoice(
         RunManager rm,
         RunState run,
         NetHostGameService host,
         SpireNetModel model,
-        RemoteChoiceRouter.PendingRemoteChoice pending)
+        RemoteChoiceRouter.PendingRemoteChoice pending,
+        long nowMs)
     {
         Player bot = pending.Player;
+        if (pending.PlannedMendTarget == null && _predCache.IsWaitingForInFlight(bot.NetId))
+        {
+            return false;
+        }
         int seat = SeatOf(run, bot);
         TeammateStrings loc = TeammateLocalization.Current;
 
@@ -1792,8 +1984,9 @@ public sealed class RemoteSeatDriver
                     choiceId = pending.ChoiceId,
                     result = mendRes.ToNetData(),
                 });
+                RemoteChoiceRouter.DequeueExpected(pending);
                 _botStatus[bot.NetId] = loc.StatusMendedAlly;
-                return;
+                return true;
             }
 
             // 2. CardReward screen
@@ -1806,7 +1999,14 @@ public sealed class RemoteSeatDriver
                 RoomDecisions.CardReward(cr, options, alts, _cardRewardCtx, _exposedAlts, _decision, seat);
                 SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-                int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+                BotPredictionStatus predStatus = TryInferBestActionForSeat(
+                    model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+                    TeammateCombatCoopMode.PlayTogether, nowMs, out int chosenIdx);
+                if (predStatus == BotPredictionStatus.Pending)
+                {
+                    return false;
+                }
+
                 int wireIndex = options.Count; // default skip
                 if (chosenIdx >= 0 && chosenIdx < _decision.Actions.Count)
                 {
@@ -1834,16 +2034,19 @@ public sealed class RemoteSeatDriver
                     choiceId = pending.ChoiceId,
                     result = PlayerChoiceResult.FromIndex(wireIndex).ToNetData(),
                 });
+                RemoteChoiceRouter.DequeueExpected(pending);
                 _botStatus[bot.NetId] = loc.StatusCardPicked;
-                return;
+                return true;
             }
 
             // 3. CardSelectCmd.From* prompt
             if (pending.Prompt != null)
             {
-                List<CardModel>? raw = RemoteChoiceRouter.RebuildCandidates(pending.Prompt);
-                List<CardModel> picked = SelectCardsForPrompt(pending.Prompt, raw, run, bot, seat, model);
-                PlayerChoiceResult encoded = raw != null
+                if (!TryStepCardSelectPrompt(pending, run, bot, seat, model, nowMs, out List<CardModel>? raw, out List<CardModel>? picked))
+                {
+                    return false;
+                }
+                PlayerChoiceResult encoded = raw != null && picked != null
                     ? RemoteChoiceRouter.EncodeSelection(pending.Prompt, raw, picked)
                     : PlayerChoiceResult.FromIndex(-1);
 
@@ -1852,8 +2055,9 @@ public sealed class RemoteSeatDriver
                     choiceId = pending.ChoiceId,
                     result = encoded.ToNetData(),
                 });
+                RemoteChoiceRouter.DequeueExpected(pending);
                 _botStatus[bot.NetId] = loc.StatusSelectedCards;
-                return;
+                return true;
             }
 
             // 4. Safe fallback if an unrecognized modded prompt occurred
@@ -1863,6 +2067,8 @@ public sealed class RemoteSeatDriver
                 choiceId = pending.ChoiceId,
                 result = PlayerChoiceResult.FromIndex(0).ToNetData(),
             });
+            RemoteChoiceRouter.DequeueExpected(pending);
+            return true;
         }
         catch (Exception ex)
         {
@@ -1876,30 +2082,55 @@ public sealed class RemoteSeatDriver
                 });
             }
             catch { }
+            RemoteChoiceRouter.DequeueExpected(pending);
+            return true;
         }
     }
 
-    private List<CardModel> SelectCardsForPrompt(
-        SelectionPrompt prompt,
-        List<CardModel>? raw,
+    private bool TryStepCardSelectPrompt(
+        RemoteChoiceRouter.PendingRemoteChoice pending,
         RunState run,
         Player bot,
         int seat,
-        SpireNetModel model)
+        SpireNetModel model,
+        long nowMs,
+        out List<CardModel>? raw,
+        out List<CardModel>? picked)
     {
-        var picked = new List<CardModel>();
-        if (raw == null || raw.Count == 0)
+        SelectionPrompt prompt = pending.Prompt!;
+        if (!pending.CardSelectInitialized)
         {
-            return picked;
+            pending.CardSelectInitialized = true;
+            pending.CardSelectRaw = RemoteChoiceRouter.RebuildCandidates(prompt);
+            pending.CardSelectPicked = new List<CardModel>();
+            if (pending.CardSelectRaw != null && pending.CardSelectRaw.Count > 0)
+            {
+                int minPick = Math.Max(0, prompt.HasPrefs ? prompt.Prefs.MinSelect : prompt.ExpectMin);
+                int maxPick = Math.Max(minPick, prompt.HasPrefs ? prompt.Prefs.MaxSelect : Math.Max(1, prompt.ExpectMax));
+                maxPick = Math.Min(maxPick, pending.CardSelectRaw.Count);
+                minPick = Math.Min(minPick, maxPick);
+                pending.CardSelectMinPick = minPick;
+                pending.CardSelectMaxPick = maxPick;
+                pending.CardSelectRemaining = new List<CardModel>(pending.CardSelectRaw);
+            }
+            else
+            {
+                pending.CardSelectRemaining = new List<CardModel>();
+            }
         }
 
-        int minPick = Math.Max(0, prompt.HasPrefs ? prompt.Prefs.MinSelect : prompt.ExpectMin);
-        int maxPick = Math.Max(minPick, prompt.HasPrefs ? prompt.Prefs.MaxSelect : Math.Max(1, prompt.ExpectMax));
-        maxPick = Math.Min(maxPick, raw.Count);
-        minPick = Math.Min(minPick, maxPick);
+        raw = pending.CardSelectRaw;
+        picked = pending.CardSelectPicked!;
+        List<CardModel> remaining = pending.CardSelectRemaining!;
+        int min = pending.CardSelectMinPick;
+        int max = pending.CardSelectMaxPick;
 
-        var remaining = new List<CardModel>(raw);
-        for (int step = 0; step < maxPick && remaining.Count > 0; step++)
+        if (raw == null || raw.Count == 0)
+        {
+            return true;
+        }
+
+        while (picked.Count < max && remaining.Count > 0)
         {
             var selCtx = new CardSelectContext
             {
@@ -1913,10 +2144,10 @@ public sealed class RemoteSeatDriver
                 Entry = prompt.Entry,
                 ContextKind = prompt.ContextKind,
                 InCombat = CombatManager.Instance?.IsInProgress == true,
-                MinSelect = minPick,
-                MaxSelect = maxPick,
-                RawMin = minPick,
-                RawMax = maxPick,
+                MinSelect = min,
+                MaxSelect = max,
+                RawMin = min,
+                RawMax = max,
                 InstanceCount = remaining.Count,
                 Cancelable = prompt.HasPrefs && prompt.Prefs.Cancelable,
                 CanSkip = prompt.CanSkip,
@@ -1928,21 +2159,27 @@ public sealed class RemoteSeatDriver
             {
                 _decision.Add(Verb.SelectCard, seat, GameRef.OfCard(remaining[i], i));
             }
-            if (picked.Count >= minPick)
+            if (picked.Count >= min)
             {
                 _decision.Add(Verb.ConfirmSelection, seat);
             }
-            if (picked.Count == 0 && (selCtx.Cancelable || selCtx.CanSkip) && minPick == 0)
+            if (picked.Count == 0 && (selCtx.Cancelable || selCtx.CanSkip) && min == 0)
             {
                 _decision.Add(Verb.Cancel, seat);
             }
 
             SpireAdvisor.SpireObsBridge.SealDecision(_decision, _runContext!);
 
-            int chosenIdx = InferBestActionForSeat(model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true, TeammateCombatCoopMode.PlayTogether);
+            BotPredictionStatus predStatus = TryInferBestActionForSeat(
+                model, _decision, run, bot, seat, isCombat: false, humanReadyToEndTurn: true,
+                TeammateCombatCoopMode.PlayTogether, nowMs, out int chosenIdx);
+            if (predStatus == BotPredictionStatus.Pending)
+            {
+                return false;
+            }
             if (chosenIdx < 0 || chosenIdx >= _decision.Actions.Count)
             {
-                if (picked.Count >= minPick)
+                if (picked.Count >= min)
                 {
                     break;
                 }
@@ -1954,7 +2191,7 @@ public sealed class RemoteSeatDriver
             LegalAction a = _decision.Actions[chosenIdx];
             if (a.Verb is Verb.ConfirmSelection or Verb.Cancel or Verb.Skip)
             {
-                if (picked.Count >= minPick || a.Verb == Verb.Cancel)
+                if (picked.Count >= min || a.Verb == Verb.Cancel)
                 {
                     break;
                 }
@@ -1975,16 +2212,16 @@ public sealed class RemoteSeatDriver
         }
 
         // Enforce minPick invariant so the game never receives an under-filled selection.
-        while (picked.Count < minPick && remaining.Count > 0)
+        while (picked.Count < min && remaining.Count > 0)
         {
             picked.Add(remaining[0]);
             remaining.RemoveAt(0);
         }
 
-        return picked;
+        return true;
     }
 
-    private int InferBestActionForSeat(
+    private BotPredictionStatus TryInferBestActionForSeat(
         SpireNetModel model,
         Decision decision,
         RunState run,
@@ -1993,11 +2230,14 @@ public sealed class RemoteSeatDriver
         bool isCombat,
         bool humanReadyToEndTurn,
         TeammateCombatCoopMode coopMode,
+        long nowMs,
+        out int chosenIdx,
         IReadOnlyCollection<int>? extraBans = null)
     {
+        chosenIdx = -1;
         if (decision.Actions.Count == 0)
         {
-            return -1;
+            return BotPredictionStatus.Ready;
         }
 
         _frames.SetResetFlags(model.ResetFlags);
@@ -2035,7 +2275,27 @@ public sealed class RemoteSeatDriver
             effectiveBans = SpireNetCycleGuard.FilterExtraBans(bans, decision.Actions.Count);
         }
 
-        SpireNetPrediction pred = model.Predict(parsed, effectiveBans);
+        BotPredictionStatus predStatus = _predCache.TryGetOrStart(
+            bot.NetId,
+            model,
+            frameHash,
+            effectiveBans,
+            () => StartModelPrediction(model, parsed, effectiveBans),
+            nowMs,
+            out SpireNetPrediction? pred,
+            out string? predErr);
+        if (predStatus == BotPredictionStatus.Pending)
+        {
+            return BotPredictionStatus.Pending;
+        }
+        if (predStatus != BotPredictionStatus.Ready || pred == null)
+        {
+            if (!string.IsNullOrEmpty(predErr))
+            {
+                GD.PrintErr($"[Sts2AiTeammate] Inference failed for seat {botSeat}: {predErr}");
+            }
+            return BotPredictionStatus.Failed;
+        }
 
         var candidates = new List<SeatActionCandidate>(decision.Actions.Count);
         for (int i = 0; i < decision.Actions.Count; i++)
@@ -2044,7 +2304,7 @@ public sealed class RemoteSeatDriver
             candidates.Add(new SeatActionCandidate(i, a.Seat, a.Verb == Verb.EndTurn));
         }
 
-        int chosenIdx = TeammateDecisionLogic.SelectBestBotAction(
+        chosenIdx = TeammateDecisionLogic.SelectBestBotAction(
             pred.Logits,
             candidates,
             botSeat,
@@ -2058,7 +2318,7 @@ public sealed class RemoteSeatDriver
             cycleGuard.RecordDispatched(frameHash, chosenIdx, inCombat: false, kind);
         }
 
-        return chosenIdx;
+        return BotPredictionStatus.Ready;
     }
 
     private List<int> BuildBotBans(Decision decision, RunState run, Player bot, int seat)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Sts2AiTeammate;
 using Sts2Rl.Inference;
 using Sts2Rl.Inference.SpireNet;
@@ -20,6 +21,7 @@ internal static class Program
         TestCombatCoopModes();
         TestTeamVotingResolution();
         TestPacing();
+        TestBotPredictionCache();
         TestCustomBotNamesAndTreasureRelicBans();
         TestAllTenLocalesComplete();
         TestSharedCoreContract();
@@ -273,5 +275,81 @@ internal static class Program
         Assert(SharedModContract.TeammateModId == "Sts2AiTeammate", "TeammateModId mismatch");
         string sharedKey = SharedSnmModelCache.MakeKey(SharedModContract.AutoPlayModId, fromUserData: false, "models/COOP.snm");
         Assert(sharedKey == "Sts2AiAutoPlay:mod:models/COOP.snm", $"Unexpected shared model cache key: {sharedKey}");
+    }
+
+    private static SpireNetPrediction MakeDummyPrediction(int bestAction) => new()
+    {
+        Logits = new[] { 1.0f, 2.0f },
+        Probabilities = new[] { 0.3f, 0.7f },
+        BestAction = bestAction,
+        Value = 0.5f,
+        WinProbability = 0.6f,
+        PredictedRemainingFloors = 10f,
+        PredictedPostHpRatio = 0.8f,
+    };
+
+    private static void TestBotPredictionCache()
+    {
+        var cache = new BotPredictionCache(failedRetryBackoffMs: 1000);
+        object model = new();
+        ulong bot1 = AiBotIds.ForSlot(1);
+        ulong bot2 = AiBotIds.ForSlot(2);
+        int[] bans = { 1 };
+
+        // 1. Single-flight async launch: repeated calls while in-flight must not invoke factory again.
+        int startCount = 0;
+        var tcs1 = new TaskCompletionSource<SpireNetPrediction>();
+        var s1 = cache.TryGetOrStart(bot1, model, 0x1111UL, bans, () => { startCount++; return tcs1.Task; }, nowMs: 100, out var p1, out _);
+        Assert(s1 == BotPredictionStatus.Pending && p1 == null && startCount == 1, "Initial async call must start once and return Pending");
+        Assert(cache.IsWaitingForInFlight(bot1) && !cache.HasCompletedInFlight(), "Bot1 must report waiting in-flight");
+
+        var s1Dup = cache.TryGetOrStart(bot1, model, 0x1111UL, bans, () => { startCount++; return tcs1.Task; }, nowMs: 116, out _, out _);
+        Assert(s1Dup == BotPredictionStatus.Pending && startCount == 1, "In-flight single-flight must not launch duplicate Task");
+
+        // 2. Completion harvesting + deterministic cache hit on unchanged state.
+        SpireNetPrediction expected1 = MakeDummyPrediction(bestAction: 0);
+        tcs1.SetResult(expected1);
+        Assert(!cache.IsWaitingForInFlight(bot1) && cache.HasCompletedInFlight(), "Completed in-flight must wake caller");
+
+        var s1Done = cache.TryGetOrStart(bot1, model, 0x1111UL, bans, () => { startCount++; return Task.FromResult(MakeDummyPrediction(9)); }, nowMs: 132, out var p1Done, out _);
+        Assert(s1Done == BotPredictionStatus.Ready && ReferenceEquals(p1Done, expected1) && startCount == 1, "Completed task must be harvested into cache");
+        Assert(!cache.HasCompletedInFlight(), "Harvested task must clear HasCompletedInFlight");
+
+        var s1Cached = cache.TryGetOrStart(bot1, model, 0x1111UL, bans, () => { startCount++; return Task.FromResult(MakeDummyPrediction(9)); }, nowMs: 500, out var p1Cached, out _);
+        Assert(s1Cached == BotPredictionStatus.Ready && ReferenceEquals(p1Cached, expected1) && startCount == 1, "Repeated identical state must hit cache without re-inferring");
+
+        // 3. Per-bot isolation: Bot2 predicting must not evict Bot1's cached prediction.
+        SpireNetPrediction expected2 = MakeDummyPrediction(bestAction: 1);
+        var s2 = cache.TryGetOrStart(bot2, model, 0x2222UL, ReadOnlySpan<int>.Empty, () => Task.FromResult(expected2), nowMs: 510, out var p2, out _);
+        Assert(s2 == BotPredictionStatus.Ready && ReferenceEquals(p2, expected2), "Bot2 should cache independently");
+        var s1StillCached = cache.TryGetOrStart(bot1, model, 0x1111UL, bans, () => { startCount++; return Task.FromResult(MakeDummyPrediction(9)); }, nowMs: 520, out var p1Still, out _);
+        Assert(s1StillCached == BotPredictionStatus.Ready && ReferenceEquals(p1Still, expected1) && startCount == 1, "Bot2 must not evict Bot1 cache");
+
+        // 4. Changing bans must miss cache and trigger a fresh prediction.
+        SpireNetPrediction expected1NewBans = MakeDummyPrediction(bestAction: 1);
+        var s1DiffBan = cache.TryGetOrStart(bot1, model, 0x1111UL, ReadOnlySpan<int>.Empty, () => { startCount++; return Task.FromResult(expected1NewBans); }, nowMs: 530, out var p1DiffBan, out _);
+        Assert(s1DiffBan == BotPredictionStatus.Ready && ReferenceEquals(p1DiffBan, expected1NewBans) && startCount == 2, "Different bans must miss cache");
+
+        // 5. Fault backoff avoids hot-spinning failed frames, then retries after backoff expires.
+        int failStarts = 0;
+        var failTcs = new TaskCompletionSource<SpireNetPrediction>();
+        var sf0 = cache.TryGetOrStart(bot2, model, 0xDEADUL, ReadOnlySpan<int>.Empty, () => { failStarts++; return failTcs.Task; }, nowMs: 1000, out _, out _);
+        Assert(sf0 == BotPredictionStatus.Pending && failStarts == 1, "Fault test starts once");
+        failTcs.SetException(new InvalidOperationException("boom"));
+        var sf1 = cache.TryGetOrStart(bot2, model, 0xDEADUL, ReadOnlySpan<int>.Empty, () => { failStarts++; return Task.FromResult(expected2); }, nowMs: 1100, out _, out string? err1);
+        Assert(sf1 == BotPredictionStatus.Failed && err1 == "boom" && failStarts == 1, "Completed faulted task must report Failed");
+        var sf2 = cache.TryGetOrStart(bot2, model, 0xDEADUL, ReadOnlySpan<int>.Empty, () => { failStarts++; return Task.FromResult(expected2); }, nowMs: 1500, out _, out _);
+        Assert(sf2 == BotPredictionStatus.Failed && failStarts == 1, "Retry inside backoff window must stay Failed without re-invoking factory");
+        var sf3 = cache.TryGetOrStart(bot2, model, 0xDEADUL, ReadOnlySpan<int>.Empty, () => { failStarts++; return Task.FromResult(expected2); }, nowMs: 2200, out var pRecovered, out _);
+        Assert(sf3 == BotPredictionStatus.Ready && ReferenceEquals(pRecovered, expected2) && failStarts == 2, "Retry after backoff must succeed");
+
+        // 6. Clear drops all cached and running slots cleanly.
+        var runningTcs = new TaskCompletionSource<SpireNetPrediction>();
+        cache.TryGetOrStart(bot1, model, 0x9999UL, ReadOnlySpan<int>.Empty, () => runningTcs.Task, nowMs: 3000, out _, out _);
+        cache.Clear();
+        Assert(!cache.HasAnyInFlight() && !cache.IsWaitingForInFlight(bot1), "Clear must discard in-flight tracking");
+        int afterClearStarts = 0;
+        cache.TryGetOrStart(bot1, model, 0x1111UL, ReadOnlySpan<int>.Empty, () => { afterClearStarts++; return Task.FromResult(expected1); }, nowMs: 3100, out _, out _);
+        Assert(afterClearStarts == 1, "Clear must evict cached entries");
     }
 }

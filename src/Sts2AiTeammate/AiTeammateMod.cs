@@ -44,6 +44,13 @@ public static class AiTeammateMod
     private static string _activeModelName = "COOP.snm";
     private static string _loadError = string.Empty;
 
+    private static int _resolvedPlayerCount = -1;
+    private static ModStorage? _resolvedStorage;
+    private static bool _resolvedFromUserData;
+    private static string? _resolvedRelPath;
+    private static string _resolvedDisplayName = string.Empty;
+    private static long _lastResolveFailMs = long.MinValue;
+
     private static bool _prevF6;
     private static bool _wasInHostRun;
     private static long _lastHudRefreshMs;
@@ -229,13 +236,43 @@ public static class AiTeammateMod
 
     private static bool TryEnsureCoopModel(int playerCount, long nowMs, bool wait = false)
     {
-        if (!TryResolveModelSource(playerCount, out ModStorage? sourceStorage, out bool fromUserData, out string? relPath, out string displayName)
-            || sourceStorage == null
-            || string.IsNullOrEmpty(relPath))
+        // Fast path: once the model for this party size is loaded, avoid re-probing ModStorage every frame.
+        if (_activeModel != null && _resolvedPlayerCount == playerCount)
         {
-            _loadError = $"Missing models/COOP.snm (requires {PrerequisiteModId})";
-            return false;
+            return true;
         }
+
+        if (_resolvedPlayerCount != playerCount || _resolvedStorage == null || string.IsNullOrEmpty(_resolvedRelPath))
+        {
+            if (!wait
+                && _resolvedPlayerCount == playerCount
+                && _lastResolveFailMs != long.MinValue
+                && nowMs - _lastResolveFailMs < FailedModelRetryBackoffMs)
+            {
+                return false;
+            }
+
+            _resolvedPlayerCount = playerCount;
+            if (!TryResolveModelSource(
+                    playerCount,
+                    out _resolvedStorage,
+                    out _resolvedFromUserData,
+                    out _resolvedRelPath,
+                    out _resolvedDisplayName)
+                || _resolvedStorage == null
+                || string.IsNullOrEmpty(_resolvedRelPath))
+            {
+                _lastResolveFailMs = nowMs;
+                _loadError = $"Missing models/COOP.snm (requires {PrerequisiteModId})";
+                return false;
+            }
+            _lastResolveFailMs = long.MinValue;
+        }
+
+        ModStorage sourceStorage = _resolvedStorage;
+        bool fromUserData = _resolvedFromUserData;
+        string relPath = _resolvedRelPath;
+        string displayName = _resolvedDisplayName;
 
         string cacheKey = SharedSnmModelCache.MakeKey(sourceStorage.ModId, fromUserData, relPath);
         if (_activeModel != null && string.Equals(_activeModelKey, cacheKey, StringComparison.OrdinalIgnoreCase))
@@ -332,6 +369,8 @@ public static class AiTeammateMod
             if (_wasInHostRun)
             {
                 _wasInHostRun = false;
+                _resolvedPlayerCount = -1;
+                _lastResolveFailMs = long.MinValue;
                 VirtualNetBridge.ResetSession();
                 RemoteChoiceRouter.ResetForRun();
                 _driver?.ResetForNewRun(null);
@@ -350,9 +389,12 @@ public static class AiTeammateMod
             if (AiBotIds.IsBotId(p.NetId))
             {
                 hasBotsInRun = true;
-                VirtualNetBridge.EnsureBotRegistered(
-                    p.NetId,
-                    LobbyBotController.ResolveBotDisplayName(p.NetId, p.Character?.Id.Entry));
+                if (!VirtualNetBridge.IsActiveBot(p.NetId))
+                {
+                    VirtualNetBridge.EnsureBotRegistered(
+                        p.NetId,
+                        LobbyBotController.ResolveBotDisplayName(p.NetId, p.Character?.Id.Entry));
+                }
             }
         }
         if (!hasBotsInRun)
@@ -407,11 +449,15 @@ public static class AiTeammateMod
 
     private static void RefreshHudThrottled(RunState run, long nowMs, string? warning)
     {
-        if (_hud == null || _driver == null || nowMs - _lastHudRefreshMs < 150)
+        if (_hud == null || _driver == null || !_hud.IsVisibleInTree)
+        {
+            return;
+        }
+        if (!_driver.HasCompletedHudPrediction && nowMs - _lastHudRefreshMs < 150)
         {
             return;
         }
         _lastHudRefreshMs = nowMs;
-        _hud.Refresh(_driver.BuildStatusSnapshots(run, _activeModel), warning);
+        _hud.Refresh(_driver.BuildStatusSnapshots(run, _activeModel, nowMs, _hud.IsBotExpanded), warning);
     }
 }

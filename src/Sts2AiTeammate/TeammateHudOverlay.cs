@@ -50,6 +50,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
     private bool _registered;
 
     public string Id => AiTeammateMod.ModId;
+    public bool IsVisibleInTree => _visible && _root != null && GodotObject.IsInstanceValid(_root) && _root.IsVisibleInTree();
 
     public event Action<ulong, CardModel, Creature?>? ManualPlayCardRequested;
     public event Action<ulong, int, Creature?>? ManualUsePotionRequested;
@@ -248,6 +249,13 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             }
         }
 
+        string sig = ComputeRenderSignature(bots, warningBanner, prefs);
+        if (string.Equals(sig, _lastRenderSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _lastRenderSignature = sig;
+
         if (_sectionHeading != null)
         {
             string modelTag = AiTeammateMod.ActiveModelName.Replace(".snm", "", StringComparison.OrdinalIgnoreCase);
@@ -288,13 +296,6 @@ public sealed class TeammateHudOverlay : IHostHudExtension
             }
         }
 
-        string sig = ComputeRenderSignature(bots, warningBanner, prefs);
-        if (string.Equals(sig, _lastRenderSignature, StringComparison.Ordinal))
-        {
-            return;
-        }
-        _lastRenderSignature = sig;
-
         foreach (Node child in _botsBox.GetChildren())
         {
             child.QueueFree();
@@ -306,7 +307,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         }
     }
 
-    private bool IsBotExpanded(ulong botId) =>
+    public bool IsBotExpanded(ulong botId) =>
         _hostCompact ? _compactExpandedBots.Contains(botId) : !_collapsedBots.Contains(botId);
 
     private void ToggleBotExpanded(ulong botId)
@@ -615,6 +616,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
     {
         var sb = new StringBuilder(256);
         sb.Append((int)_hostStyle).Append('|').Append(_hostLang).Append('|').Append(_hostCompact).Append('|')
+          .Append(AiTeammateMod.ActiveModelName).Append('|')
           .Append(prefs.Paused).Append('|').Append((int)prefs.VotingMode).Append('|')
           .Append(prefs.ActionGapPresetIndex).Append('|').Append((int)prefs.CombatCoopMode).Append('|')
           .Append(warningBanner ?? "").Append('|');

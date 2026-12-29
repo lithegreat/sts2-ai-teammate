@@ -42,6 +42,14 @@ public static class RemoteChoiceRouter
         public CardReward? ActiveCardReward { get; init; }
         public IReadOnlyList<CardRewardAlternative>? CardRewardAlternatives { get; init; }
         public Player? PlannedMendTarget { get; init; }
+
+        // Incremental CardSelect progress retained across frames while async SpireNet inference runs.
+        internal bool CardSelectInitialized { get; set; }
+        internal List<CardModel>? CardSelectRaw { get; set; }
+        internal List<CardModel>? CardSelectRemaining { get; set; }
+        internal List<CardModel>? CardSelectPicked { get; set; }
+        internal int CardSelectMinPick { get; set; }
+        internal int CardSelectMaxPick { get; set; }
     }
 
     private static readonly FieldInfo? SelectionCurrentField =
@@ -86,6 +94,25 @@ public static class RemoteChoiceRouter
     public static void NotePlannedMendTarget(ulong botId, Player target)
     {
         PlannedMendTargets[botId] = target;
+    }
+
+    public static bool TryPeek(out PendingRemoteChoice choice)
+    {
+        if (PendingQueue.Count > 0)
+        {
+            choice = PendingQueue.Peek();
+            return true;
+        }
+        choice = null!;
+        return false;
+    }
+
+    public static void DequeueExpected(PendingRemoteChoice expected)
+    {
+        if (PendingQueue.Count > 0 && ReferenceEquals(PendingQueue.Peek(), expected))
+        {
+            PendingQueue.Dequeue();
+        }
     }
 
     public static bool TryDequeue(out PendingRemoteChoice choice)
