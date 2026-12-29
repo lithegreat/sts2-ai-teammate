@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0-rc.1] - 2026-12-29 (Preview)
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **同步遵守卡牌/遗物黑名单**：AI 队友现在自动与主 Mod（`Sts2AiAutoPlay >= 0.4.0-rc.1`）共享同一份卡牌与遗物黑名单配置及生效范围（仅永久获取 / 含战斗临时选牌）；在主 Mod 设置窗口修改后，AI 队友在下一帧即可生效。
+- **联机宝箱避让优先保护**：在多人宝箱遗物投票中，避让真人队友已选遗物的优先级高于软黑名单，确保 AI 队友不会为了避开黑名单遗物而与真人抢夺遗物。
+
+**English**
+- **Synced Card & Relic Blacklist**: AI teammates now share the same card/relic acquisition blacklist and scope ("Permanent only" / "Include combat picks") configured in `Sts2AiAutoPlay >= 0.4.0-rc.1`, updating live on the next frame whenever you change settings.
+- **Non-Stealing Priority on Co-op Chests**: In multiplayer treasure relic votes, avoiding human players' chosen relics takes priority over soft blacklist bans so AI teammates never contest a human ally's relic pick.
+
+### 开发者变更 / Developer Changes
+- 升级共享核心 `third_party/sts2-ai-core` 至 `1908692`（`CoreApiVersion` 1.3），前置依赖提升为 `Sts2AiAutoPlay >= 0.4.0-rc.1`。
+- `AiTeammateMod.cs` 启动校验 `CoreApiVersion >= 1.3` 并在未加载时经共享 `ModStorage` 预读 `blacklist.json`；`RemoteSeatDriver.cs` 通过 `SpireUxBanHelper` 接入黑名单并在合并 `extraBans` 时优先保障非抢夺投票与必选安全回退。
+
 ## [0.1.2] - 2026-12-29
 
 ### 面向玩家 / Player-Facing

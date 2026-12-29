@@ -1,5 +1,10 @@
 # Updates & Credits
 
+## v0.2.0-rc.1 (2026-12-29, Preview)
+
+- **Synced Card & Relic Blacklist**: AI teammates automatically share the same card/relic blacklist and scope settings configured in `Sts2AiAutoPlay >= 0.4.0-rc.1`, applying changes live on the next frame.
+- **Non-Stealing Priority on Co-op Chests**: In multiplayer treasure votes, avoiding human teammates' chosen relics takes precedence over soft blacklist bans so bots never contest a human pick.
+
 ## v0.1.2-rc.1 (2026-12-29, Preview)
 
 - **Major frame-drop & stutter fix**: Moved all AI teammate neural-network inference to background threads with per-bot caching and 150ms throttling, eliminating per-frame main-thread blocking and disk probes; collapsed HUD panels/cards now skip hand/potion recommendation scans.
