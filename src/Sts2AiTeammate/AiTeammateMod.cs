@@ -74,15 +74,16 @@ public static class AiTeammateMod
     {
         try
         {
-            if (!CoreApiVersion.Supports(requiredMajor: 1, minMinor: 1))
+            if (!CoreApiVersion.Supports(requiredMajor: 1, minMinor: 3))
             {
-                _loadError = $"Incompatible Sts2Rl.Inference core ABI v{CoreApiVersion.Display} (requires v1.1+); please update Sts2AiAutoPlay and Sts2AiTeammate together.";
+                _loadError = $"Incompatible Sts2Rl.Inference core ABI v{CoreApiVersion.Display} (requires v1.3+); please update Sts2AiAutoPlay and Sts2AiTeammate together.";
                 GD.PrintErr($"[Sts2AiTeammate] {_loadError}");
                 return;
             }
 
             _storage = ModStorage.For(ModId);
             _sharedAssetStorage = TryGetSharedAssetStorage();
+            EnsureSharedBlacklistLoaded(_sharedAssetStorage);
             Preferences = TeammatePreferences.FromJson(_storage.ReadText(PrefsKey));
 
             _harmony = new Harmony("sts2rl.aiteammate");
@@ -119,6 +120,25 @@ public static class AiTeammateMod
         {
             GD.PrintErr($"[Sts2AiTeammate] Prerequisite mod '{PrerequisiteModId}' storage unavailable: {ex.Message}");
             return null;
+        }
+    }
+
+    private static void EnsureSharedBlacklistLoaded(ModStorage? sharedStorage)
+    {
+        if (SharedAcquisitionBlacklist.IsLoaded || sharedStorage == null)
+        {
+            return;
+        }
+        try
+        {
+            string? json = sharedStorage.Exists(SharedModContract.BlacklistFileName)
+                ? sharedStorage.ReadText(SharedModContract.BlacklistFileName)
+                : null;
+            SharedAcquisitionBlacklist.Update(AcquisitionBlacklistCodec.Deserialize(json));
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Sts2AiTeammate] Failed to load shared blacklist: {ex.Message}");
         }
     }
 

@@ -2367,12 +2367,36 @@ public sealed class RemoteSeatDriver
         _frames.SetResetFlags(model.ResetFlags);
         byte[] frame = _frames.Encode(decision, _episodeId, ++_stepId, autoSteps: 0);
 
-        List<int> bans = BuildBotBans(decision, run, bot, botSeat);
+        // Prioritize caller-supplied extraBans (e.g. non-stealing Treasure votes) over soft blacklist bans;
+        // if combining both would leave zero legal actions, drop blacklist bans so the bot picks the least-bad
+        // non-stolen option instead of arbitrarily forcing the last index or stealing from a human ally.
+        var bans = new List<int>(8);
         if (extraBans != null)
         {
             foreach (int b in extraBans)
             {
-                if (!bans.Contains(b))
+                if (b >= 0 && b < decision.Actions.Count && !bans.Contains(b))
+                {
+                    bans.Add(b);
+                }
+            }
+        }
+        List<int> botBans = BuildBotBans(decision, run, bot, botSeat);
+        int combinedCount = bans.Count;
+        for (int i = 0; i < botBans.Count; i++)
+        {
+            int b = botBans[i];
+            if (b >= 0 && b < decision.Actions.Count && !bans.Contains(b))
+            {
+                combinedCount++;
+            }
+        }
+        if (combinedCount < decision.Actions.Count)
+        {
+            for (int i = 0; i < botBans.Count; i++)
+            {
+                int b = botBans[i];
+                if (b >= 0 && b < decision.Actions.Count && !bans.Contains(b))
                 {
                     bans.Add(b);
                 }
