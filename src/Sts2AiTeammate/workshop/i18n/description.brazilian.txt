@@ -25,7 +25,7 @@ Jogue o cooperativo de Slay the Spire 2 com [b]1–3 aliados IA SpireNet[/b] em 
 [h2]Taxas de vitória A10 (avaliação cega)[/h2]
 [list]
 [*] [b]Solo (SpireNet v2.2, média 91,8%)[/b]: Ironclad [b]91,9%[/b] | Silent [b]94,3%[/b] | Defect [b]95,6%[/b] | Regent [b]93,4%[/b] | Necrobinder [b]92,1%[/b] | Fool [b]83,7%[/b]
-[*] [b]Cooperativo (COOP.snm, 400 partidas, geral 84,5%)[/b]: [b]2J[/b] 65,6% (105/160; sem Fool [b]71,6%[/b], com [b]52,9%[/b]) | [b]3J[/b] 93,0% (93/100; sem Fool [b]96,0%[/b], com [b]90,0%[/b]) | [b]4J[/b] 100,0% (140/140)
+[*] [b]Cooperativo (COOP.snm, 400 partidas, geral 85,2%, andar médio 44,73)[/b]: [b]2J[/b] 70,6% (113/160) | [b]3J[/b] 90,0% (90/100) | [b]4J[/b] 98,6% (138/140)
 [/list]
 
 [h2]Atalho[/h2]
