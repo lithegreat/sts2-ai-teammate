@@ -616,7 +616,7 @@ public sealed class TeammateHudOverlay : IHostHudExtension
         var sb = new StringBuilder(256);
         sb.Append((int)_hostStyle).Append('|').Append(_hostLang).Append('|').Append(_hostCompact).Append('|')
           .Append(prefs.Paused).Append('|').Append((int)prefs.VotingMode).Append('|')
-          .Append(prefs.SpeedPresetIndex).Append('|').Append((int)prefs.CombatCoopMode).Append('|')
+          .Append(prefs.ActionGapPresetIndex).Append('|').Append((int)prefs.CombatCoopMode).Append('|')
           .Append(warningBanner ?? "").Append('|');
         if (_pendingTarget != null)
         {

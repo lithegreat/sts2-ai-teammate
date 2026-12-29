@@ -25,7 +25,7 @@ Designed as a **lightweight add-on (~100 KB)** for [STS2 AI Helper & Auto-Play (
   - Mounts directly inside `Sts2AiAutoPlay`'s native `HudStyle.Spire` panel (single unified HUD with Compact mode sync and full 10-language localization).
   - **Live Hand & Potion Commanding**: Inspect each AI teammate's live hand cards and potions in the HUD and click to manually order cards/potions (with inline target picker and gold `★` AI recommendation badges).
   - **Voting Mode**: Defaults to **Follow Human** (mirrors your map & shared event votes and withdraws stale independent votes on toggle) with 1-click switch to **AI Auto**.
-  - **Combat Cooperation & Pacing**: Integrates `CoopYieldGuard` with 2 cooperation modes (**Play Together / Player First**) and the same `0.10s–2.50s` action delay presets as `Sts2AiAutoPlay`.
+  - **Combat Cooperation & Pacing**: Integrates `CoopYieldGuard` with 2 cooperation modes (**Play Together / Player First**). All AI teammates share one action gap (default `1.50s`, `0.10s–5.00s`) and pause ~2s at the start of each turn. In events, rest sites, shops, rewards and act-change votes they act after the human players.
   - **Hotkey**: `F6` Pause/Resume AI teammates (zero overlap with `Sts2AiAutoPlay`'s `F7–F10`).
 - **Steam Workshop Compliant**: Pure managed C#, all asset/settings I/O routed through `ModStorage`, verified by `Sts2Rl.PeAudit`.
 

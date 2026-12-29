@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using Sts2Rl.Inference;
 
 namespace Sts2AiTeammate;
 
@@ -24,7 +23,11 @@ public sealed class TeammatePreferences
 {
     public TeammateVotingMode VotingMode { get; set; } = TeammateVotingMode.FollowHuman;
     public TeammateCombatCoopMode CombatCoopMode { get; set; } = TeammateCombatCoopMode.PlayTogether;
-    public int SpeedPresetIndex { get; set; } = HudPreferences.DefaultDelayPresetIndex; // 0.45s matching Sts2AiAutoPlay
+    /// <summary>Seconds between AI actions, shared by all teammates.</summary>
+    public static readonly float[] ActionGapPresets = { 0.10f, 0.25f, 0.45f, 0.80f, 1.50f, 2.50f, 5.00f };
+    public const int DefaultActionGapPresetIndex = 4; // 1.5s
+
+    public int ActionGapPresetIndex { get; set; } = DefaultActionGapPresetIndex;
     public bool Paused { get; set; }
     public Dictionary<int, string> CustomBotNames { get; set; } = new();
 
@@ -57,13 +60,19 @@ public sealed class TeammatePreferences
         CustomBotNames[oneBasedSlot] = trimmed;
     }
 
-    public float ActionDelaySeconds => HudPreferences.GetDelaySeconds(SpeedPresetIndex);
+    public float ActionDelaySeconds => ActionGapPresets[NormalizeActionGapPresetIndex(ActionGapPresetIndex)];
 
     public int ActionDelayMs => (int)MathF.Round(ActionDelaySeconds * 1000f);
 
     public void StepSpeed(int delta)
     {
-        SpeedPresetIndex = HudPreferences.NormalizeDelayPresetIndex(SpeedPresetIndex + delta);
+        ActionGapPresetIndex = NormalizeActionGapPresetIndex(ActionGapPresetIndex + delta);
+    }
+
+    private static int NormalizeActionGapPresetIndex(int index)
+    {
+        int count = ActionGapPresets.Length;
+        return ((index % count) + count) % count;
     }
 
     public void CycleSpeed() => StepSpeed(1);
@@ -100,7 +109,7 @@ public sealed class TeammatePreferences
             {
                 return new TeammatePreferences();
             }
-            prefs.SpeedPresetIndex = HudPreferences.NormalizeDelayPresetIndex(prefs.SpeedPresetIndex);
+            prefs.ActionGapPresetIndex = NormalizeActionGapPresetIndex(prefs.ActionGapPresetIndex);
             prefs.CustomBotNames ??= new Dictionary<int, string>();
             if (!Enum.IsDefined(prefs.VotingMode))
             {

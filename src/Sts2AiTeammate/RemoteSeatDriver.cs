@@ -138,11 +138,11 @@ public sealed class RemoteSeatDriver
     private readonly EventContext _eventCtx = new();
     private readonly EpisodeCounters _counters = new();
 
-    private readonly Dictionary<ulong, long> _lastActionMs = new();
     private readonly Dictionary<ulong, string> _botStatus = new();
     private readonly HashSet<ulong> _shopLeftThisRoom = new();
     private readonly HashSet<ulong> _chestOpenedThisRoom = new();
     private readonly HashSet<ulong> _actChangeVotedThisRoom = new();
+    private readonly HashSet<ulong> _humanRewardsSeenThisRoom = new();
     private readonly HashSet<Reward> _skippedRewards = new();
     private readonly Queue<ManualBotCommand> _manualQueue = new();
     private readonly Dictionary<ulong, CachedBotRecommendation> _recCache = new();
@@ -154,6 +154,16 @@ public sealed class RemoteSeatDriver
     private AbstractRoom? _lastRoom;
     private int _episodeId = 1;
     private int _stepId;
+
+    /// <summary>Votes, chest opening and catch-up after the humans left a room are never slowed below this.</summary>
+    private const int QuickActionDelayMs = 250;
+
+    // Pacing shared by all teammates.
+    private long _lastActivityMs;
+    private CombatState? _pacedCombat;
+    private int _pacedRound;
+    private long _turnOpenedMs;
+    private bool _botsActedThisTurn;
 
     public RemoteSeatDriver(FrameSource frames)
     {
@@ -198,11 +208,13 @@ public sealed class RemoteSeatDriver
         _lastRoom = run?.CurrentRoom;
         _episodeId++;
         _stepId = 0;
-        _lastActionMs.Clear();
+        _lastActivityMs = 0;
+        _pacedCombat = null;
         _botStatus.Clear();
         _shopLeftThisRoom.Clear();
         _chestOpenedThisRoom.Clear();
         _actChangeVotedThisRoom.Clear();
+        _humanRewardsSeenThisRoom.Clear();
         _skippedRewards.Clear();
         _manualQueue.Clear();
         _recCache.Clear();
@@ -581,6 +593,7 @@ public sealed class RemoteSeatDriver
             _shopLeftThisRoom.Clear();
             _chestOpenedThisRoom.Clear();
             _actChangeVotedThisRoom.Clear();
+            _humanRewardsSeenThisRoom.Clear();
             _skippedRewards.Clear();
             RemoteChoiceRouter.ResetForRoom();
         }
@@ -602,7 +615,7 @@ public sealed class RemoteSeatDriver
         if (RemoteChoiceRouter.TryDequeue(out RemoteChoiceRouter.PendingRemoteChoice pending))
         {
             ResolvePendingRemoteChoice(rm, run, host, model, pending);
-            _lastActionMs[pending.Player.NetId] = nowMs;
+            _lastActivityMs = nowMs;
             return;
         }
 
@@ -660,7 +673,7 @@ public sealed class RemoteSeatDriver
                         return false;
                     }
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new PlayCardAction(cmd.Card, cmd.Target));
-                    _lastActionMs[bot.NetId] = nowMs;
+                    _lastActivityMs = nowMs;
                     _botStatus[bot.NetId] = loc.StatusCmdCard(cmd.Card.Title);
                     return true;
                 }
@@ -692,7 +705,7 @@ public sealed class RemoteSeatDriver
                         return false;
                     }
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new UsePotionAction(pot, target, inCombat));
-                    _lastActionMs[bot.NetId] = nowMs;
+                    _lastActivityMs = nowMs;
                     _botStatus[bot.NetId] = loc.StatusCmdPotion;
                     return true;
                 }
@@ -704,7 +717,7 @@ public sealed class RemoteSeatDriver
                     }
                     int round = cm.DebugOnlyGetState()?.RoundNumber ?? 1;
                     VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, round));
-                    _lastActionMs[bot.NetId] = nowMs;
+                    _lastActivityMs = nowMs;
                     _botStatus[bot.NetId] = loc.StatusCmdEndTurn;
                     return true;
                 }
@@ -746,6 +759,21 @@ public sealed class RemoteSeatDriver
         int roundNum = cs?.RoundNumber ?? 1;
         ulong turnKey = ((ulong)(uint)_episodeId << 32) | (uint)roundNum;
 
+        // Cards still resolving (human or AI), draws and enemy turns restart the shared gap.
+        if (CombatReadiness.Engine(cm, rm, out _) != NotReady.Ready)
+        {
+            _lastActivityMs = nowMs;
+            return;
+        }
+        if (!ReferenceEquals(_pacedCombat, cs) || _pacedRound != roundNum)
+        {
+            _pacedCombat = cs;
+            _pacedRound = roundNum;
+            _turnOpenedMs = nowMs;
+            _botsActedThisTurn = false;
+        }
+        bool pacingReady = TeammateDecisionLogic.IsCombatPacingReady(
+            nowMs, _lastActivityMs, _turnOpenedMs, _botsActedThisTurn, prefs.ActionDelayMs);
         int choosingHumanSeat = -1;
         for (int s = 0; s < players.Count; s++)
         {
@@ -781,8 +809,7 @@ public sealed class RemoteSeatDriver
                 continue;
             }
 
-            long lastMs = _lastActionMs.TryGetValue(bot.NetId, out long t) ? t : 0L;
-            if (!TeammateDecisionLogic.IsPacingReady(nowMs, lastMs, prefs.ActionDelayMs))
+            if (!pacingReady)
             {
                 continue;
             }
@@ -894,7 +921,8 @@ public sealed class RemoteSeatDriver
 
             if (DispatchCombatAction(host, rm, bot, action))
             {
-                _lastActionMs[bot.NetId] = nowMs;
+                _lastActivityMs = nowMs;
+                _botsActedThisTurn = true;
                 _botStatus[bot.NetId] = FormatCombatStatus(action, loc);
                 // Dispatch at most one bot action per tick for smooth readability & lockstep cleanliness.
                 return;
@@ -906,7 +934,8 @@ public sealed class RemoteSeatDriver
         {
             if (DispatchCombatAction(host, rm, aiCycleFallbackBot, aiCycleFallbackAction))
             {
-                _lastActionMs[aiCycleFallbackBot.NetId] = nowMs;
+                _lastActivityMs = nowMs;
+                _botsActedThisTurn = true;
                 _botStatus[aiCycleFallbackBot.NetId] = FormatCombatStatus(aiCycleFallbackAction, loc);
             }
         }
@@ -1014,6 +1043,30 @@ public sealed class RemoteSeatDriver
         AbstractRoom? room = run.CurrentRoom;
         IReadOnlyList<Player> players = run.Players;
 
+        bool lastBoss = IsLastBossOfAct(run);
+        bool humansLeft = true;
+        for (int s = 0; s < players.Count; s++)
+        {
+            Player p = players[s];
+            if (AiBotIds.IsBotId(p.NetId) || !p.Creature.IsAlive)
+            {
+                continue;
+            }
+            if (HasRewardsOpen(rm, s))
+            {
+                _humanRewardsSeenThisRoom.Add(p.NetId);
+            }
+            humansLeft &= HasLeftRoom(rm, run, s, lastBoss);
+        }
+
+        if (!TeammateDecisionLogic.IsPacingReady(nowMs, _lastActivityMs, Math.Min(prefs.ActionDelayMs, QuickActionDelayMs)))
+        {
+            return;
+        }
+        // Votes and chests only need the quick delay. Other room actions use the shared gap while a human is
+        // still in the room, and catch up quickly once they have all left so nobody waits for the party.
+        bool gapElapsed = humansLeft || TeammateDecisionLogic.IsPacingReady(nowMs, _lastActivityMs, prefs.ActionDelayMs);
+
         for (int seat = 0; seat < players.Count; seat++)
         {
             Player bot = players[seat];
@@ -1022,46 +1075,57 @@ public sealed class RemoteSeatDriver
                 continue;
             }
 
-            long lastMs = _lastActionMs.TryGetValue(bot.NetId, out long t) ? t : 0L;
-            int delay = Math.Min(prefs.ActionDelayMs, 250);
-            if (!TeammateDecisionLogic.IsPacingReady(nowMs, lastMs, delay))
-            {
-                continue;
-            }
-
             // 1. Check open reward stack for this bot first.
-            if (TryStepBotRewards(rm, run, host, model, bot, seat, loc))
+            if (HasRewardsOpen(rm, seat))
             {
-                _lastActionMs[bot.NetId] = nowMs;
-                return;
-            }
-
-            // 2. Room-specific actions.
-            bool roomDone = room switch
-            {
-                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, loc, out bool actedT) ? (actedT ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, loc, out bool actedR) ? (actedR ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, loc, out bool actedS) ? (actedS ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, loc, out bool actedE) ? (actedE ? ReturnActed(bot.NetId, nowMs) : false) : true,
-                _ => true,
-            };
-
-            if (!roomDone)
-            {
-                // Acted or waiting inside room; move to next bot or wait next tick.
-                if (_lastActionMs.TryGetValue(bot.NetId, out long updated) && updated == nowMs)
+                var stack = rm.RewardsSetSynchronizer!._rewardStates[seat].rewardsStack;
+                // Combat rewards can open for bots before the human's screen exists, so an empty human stack
+                // only counts after it has been seen open.
+                bool terminal = stack[stack.Count - 1].set.Room is CombatRoom;
+                bool humansDone = AllHumans(run, s => HasLeftRoom(rm, run, s, lastBoss)
+                    || (!HasRewardsOpen(rm, s) && (!terminal || _humanRewardsSeenThisRoom.Contains(players[s].NetId))));
+                if (HoldBot(bot, humansDone, gapElapsed, loc))
                 {
+                    continue;
+                }
+                if (TryStepBotRewards(rm, run, host, model, bot, seat, loc))
+                {
+                    _lastActivityMs = nowMs;
                     return;
                 }
+            }
+
+            // 2. Room-specific actions. Each returns true while the bot is not done with the room.
+            bool acted = false;
+            bool roomPending = room switch
+            {
+                TreasureRoom tr => TryStepBotTreasure(rm, run, host, model, tr, bot, seat, loc, out acted),
+                RestSiteRoom => TryStepBotRest(rm, run, host, model, bot, seat, lastBoss, gapElapsed, loc, out acted),
+                MerchantRoom => TryStepBotShop(rm, run, host, model, bot, seat, humansLeft, gapElapsed, loc, out acted),
+                EventRoom => TryStepBotEvent(rm, run, host, model, prefs, bot, seat, lastBoss, gapElapsed, loc, out acted),
+                _ => false,
+            };
+
+            if (acted)
+            {
+                _lastActivityMs = nowMs;
+                return;
+            }
+            if (roomPending)
+            {
                 continue;
             }
 
             // 3. Act-change vote after defeating the final boss of the current act (Act 1 -> 2, Act 2 -> 3, Victory).
-            if (IsLastBossOfAct(run))
+            if (lastBoss)
             {
+                if (HoldBot(bot, humansLeft, gapElapsed: true, loc))
+                {
+                    continue;
+                }
                 if (TryStepBotActChange(rm, run, host, bot, seat, loc))
                 {
-                    _lastActionMs[bot.NetId] = nowMs;
+                    _lastActivityMs = nowMs;
                     return;
                 }
                 continue;
@@ -1070,10 +1134,51 @@ public sealed class RemoteSeatDriver
             // 4. Map voting when room is finished and travel is allowed.
             if (TryStepBotMapVote(rm, run, host, model, prefs, bot, seat, loc))
             {
-                _lastActionMs[bot.NetId] = nowMs;
+                _lastActivityMs = nowMs;
                 return;
             }
         }
+    }
+
+    private static bool HasRewardsOpen(RunManager rm, int seat)
+    {
+        RewardsSetSynchronizer? rss = rm.RewardsSetSynchronizer;
+        return rss != null && seat < rss._rewardStates.Count && rss._rewardStates[seat].rewardsStack.Count > 0;
+    }
+
+    /// <summary>A player has left the room once they voted for the next map point (or next act).</summary>
+    private static bool HasLeftRoom(RunManager rm, RunState run, int seat, bool lastBoss)
+    {
+        if (rm.MapSelectionSynchronizer?.GetVote(run.Players[seat]) != null)
+        {
+            return true;
+        }
+        ActChangeSynchronizer? actSync = rm.ActChangeSynchronizer;
+        return lastBoss && actSync != null && seat < actSync._readyPlayers.Count && actSync._readyPlayers[seat];
+    }
+
+    private static bool AllHumans(RunState run, Func<int, bool> isDone)
+    {
+        for (int s = 0; s < run.Players.Count; s++)
+        {
+            Player p = run.Players[s];
+            if (!AiBotIds.IsBotId(p.NetId) && p.Creature.IsAlive && !isDone(s))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>True while the bot must wait for the human players or the shared action gap.</summary>
+    private bool HoldBot(Player bot, bool humansDone, bool gapElapsed, TeammateStrings loc)
+    {
+        if (!humansDone)
+        {
+            _botStatus[bot.NetId] = loc.StatusWaitingYou;
+            return true;
+        }
+        return !gapElapsed;
     }
 
     private static bool IsLastBossOfAct(RunState run)
@@ -1118,12 +1223,6 @@ public sealed class RemoteSeatDriver
         VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new VoteToMoveToNextActAction(bot, run.CurrentActIndex));
         _botStatus[bot.NetId] = loc.StatusNextActReady;
         return true;
-    }
-
-    private bool ReturnActed(ulong botId, long nowMs)
-    {
-        _lastActionMs[botId] = nowMs;
-        return false;
     }
 
     private bool TryStepBotRewards(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc)
@@ -1340,7 +1439,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc, out bool acted)
+    private bool TryStepBotRest(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool lastBoss, bool gapElapsed, TeammateStrings loc, out bool acted)
     {
         acted = false;
         RestSiteSynchronizer? sync = rm.RestSiteSynchronizer;
@@ -1352,6 +1451,12 @@ public sealed class RemoteSeatDriver
         if (options.Count == 0)
         {
             return false; // done -> map vote
+        }
+
+        bool humansDone = AllHumans(run, s => HasLeftRoom(rm, run, s, lastBoss) || sync.GetOptionsForPlayer(run.Players[s]).Count == 0);
+        if (HoldBot(bot, humansDone, gapElapsed, loc))
+        {
+            return true;
         }
 
         if (!RoomDecisions.Rest(run, bot, _restCtx, _decision, seat))
@@ -1394,7 +1499,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, TeammateStrings loc, out bool acted)
+    private bool TryStepBotShop(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, Player bot, int seat, bool humansLeft, bool gapElapsed, TeammateStrings loc, out bool acted)
     {
         acted = false;
         if (_shopLeftThisRoom.Contains(bot.NetId))
@@ -1406,6 +1511,12 @@ public sealed class RemoteSeatDriver
         if (sync == null)
         {
             return false;
+        }
+
+        // Humans have no "done shopping" signal other than leaving for the next room.
+        if (HoldBot(bot, humansLeft, gapElapsed, loc))
+        {
+            return true;
         }
 
         MerchantInventory inv = sync.GetInventoryFor(bot);
@@ -1448,7 +1559,7 @@ public sealed class RemoteSeatDriver
         return false;
     }
 
-    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, TeammateStrings loc, out bool acted)
+    private bool TryStepBotEvent(RunManager rm, RunState run, NetHostGameService host, SpireNetModel model, TeammatePreferences prefs, Player bot, int seat, bool lastBoss, bool gapElapsed, TeammateStrings loc, out bool acted)
     {
         acted = false;
         EventSynchronizer? sync = rm.EventSynchronizer;
@@ -1466,6 +1577,18 @@ public sealed class RemoteSeatDriver
         {
             _botStatus[bot.NetId] = loc.StatusEventVoted;
             return true; // waiting for other players' votes
+        }
+
+        bool humansDone = AllHumans(run, s =>
+        {
+            Player human = run.Players[s];
+            return HasLeftRoom(rm, run, s, lastBoss)
+                || (ev.IsShared && sync.GetPlayerVote(human).HasValue)
+                || sync.GetEventForPlayer(human) is not { IsFinished: false };
+        });
+        if (HoldBot(bot, humansDone, gapElapsed, loc))
+        {
+            return true;
         }
 
         if (!RoomDecisions.Event(ev, bot, _eventCtx, _decision, seat))

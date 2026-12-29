@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **AI 出牌节奏放慢**：所有 AI 队友共用一个出牌间隔（默认 1.5 秒，面板可调 0.10–5 秒），从上一张牌（包括你出的牌）结算完开始计时；每个回合开始先停顿约 2 秒。旧设置中的速度会重置为新默认值。
+- **等你先行动**：事件、火堆、商店、战后奖励/选牌和过幕投票中，AI 会等所有存活真人玩家行动完再行动。战后奖励在你关掉奖励界面后开始；商店没有“逛完”信号，以你投出下一张地图票为准。
+
+**English**
+- **Slower AI pacing**: All AI teammates now share one action gap (default 1.5s, adjustable 0.10s–5s) counted from the last card that resolved, including yours, and pause about 2s at the start of each turn. Previously saved speeds reset to the new default.
+- **Humans act first**: In events, rest sites, shops, post-combat rewards and act-change votes, AI teammates wait until every living human player is done. Combat rewards start once you close your reward screen; shops have no "done" signal, so the bots shop after you vote for the next map node.
+
 ## [0.1.1] - 2026-12-29
 
 ### 面向玩家 / Player-Facing

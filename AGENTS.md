@@ -70,5 +70,6 @@ python3 scripts/upload_workshop.py --dry-run
 - **玩家优先配合不变量**：
   - 宝箱共享遗物投票（`BuildTreasureRelicBans`）：始终等人类玩家先投，再禁止 AI 选人类与前序 AI 已投的遗物。
   - 战斗配合仅保留 2 种有效模式（`PlayTogether` + `CoopYieldGuard` 无限等待人类 / `PlayerFirst`），地图投票从 `AiIndependent` 切回 `FollowHuman` 时须发 `VoteForMapCoordAction(..., destination: null)` 撤回旧票；幕末 Boss 房（`IsLastBossOfAct`）须发送 `VoteToMoveToNextActAction`。
+  - 节奏：所有 AI 共用一个出牌间隔（任意玩家的出牌结算中会重置计时），回合开头另等 `TurnOpeningDelayMs`；事件/火堆/商店/奖励/过幕投票须等存活真人行动完（`HasLeftRoom` / `AllHumans`，商店只能以真人地图票为准），且不能让真人反过来依赖 AI 才能继续。
 - **创意工坊一键上传与可见性切换**：
   - `python3 scripts/upload_workshop.py` 支持 Windows 与 WSL2（自动探测 `cmd.exe` + `/init` 通道），自动执行打包、PE 审计、上传（带依赖 `3858623880`）、回写 `mod_id.txt` 并同步 10 国文案；仅同步文案用 `--i18n-only`，切公开用 `--visibility public --skip-package --no-i18n`。

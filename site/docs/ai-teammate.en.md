@@ -26,7 +26,7 @@ In a run, **AI Teammate** mounts directly at the bottom of `Sts2AiAutoPlay`'s HU
 | --- | --- |
 | **Pause / Resume (++f6++)** | Pause or resume all AI teammates anytime; ++f6++ toggles without conflicting with ++f7++–++f10++. |
 | **Voting Mode** | Defaults to **Follow Human** (bots mirror your map & shared event votes; toggling back from Auto withdraws stale independent votes). Click to switch to **AI Auto**. |
-| **Action Speed** | Same 6 delay presets (`0.10s`–`2.50s`) as the main mod; **left-click / right-click** steps forward or backward. |
+| **Action Speed** | One action gap shared by all AI teammates, 7 presets (`0.10s`–`5.00s`, default `1.50s`), counted from the last resolved card (yours included), plus a ~2s pause at the start of each turn. **Left-click / right-click** steps forward or backward. |
 | **Combat Cooperation** | Two modes:<br>— **Play Together**: Bots play alongside you with `CoopYieldGuard` yielding whenever the model wants you to act first;<br>— **Player First**: Bots wait until you finish your turn and click End Turn before playing out their hands. |
 
 ---
@@ -44,6 +44,7 @@ Want to take direct control of a bot's key turn?
 
 ## Player-First Co-op Details
 
+- **You go first**: In events, rest sites, shops, post-combat rewards and act-change votes, AI teammates wait until every living human player is done. Combat rewards start once you close your reward screen; the game has no "done shopping" signal, so in shops the bots act after you vote for the next map node.
 - **Non-stealing treasure relic voting**: At shared treasure chests, AI teammates wait for human players to vote first and automatically avoid picking any relic already chosen by you or earlier teammates.
 - **Campfire healing (Mend)**: At rest sites, AI bots evaluate team HP and use **Mend** to heal wounded teammates.
 - **Act Boss progression**: After defeating an Act Boss and claiming rewards, AI bots automatically vote to move to the next act.

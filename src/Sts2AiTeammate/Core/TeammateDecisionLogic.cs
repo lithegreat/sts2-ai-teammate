@@ -173,6 +173,27 @@ public static class TeammateDecisionLogic
         return nowMs - lastActionMs >= delayMs;
     }
 
+    /// <summary>Minimum pause after a turn opens before the first AI action.</summary>
+    public const int TurnOpeningDelayMs = 2000;
+
+    /// <summary>
+    /// Combat pacing shared by all teammates: <paramref name="gapMs"/> since the last activity (including the
+    /// human's resolving cards), plus a longer pause before the first AI action of a turn.
+    /// </summary>
+    public static bool IsCombatPacingReady(
+        long nowMs,
+        long lastActivityMs,
+        long turnOpenedMs,
+        bool botsActedThisTurn,
+        int gapMs)
+    {
+        if (!botsActedThisTurn && nowMs - turnOpenedMs < Math.Max(TurnOpeningDelayMs, gapMs))
+        {
+            return false;
+        }
+        return IsPacingReady(nowMs, lastActivityMs, gapMs);
+    }
+
     /// <summary>
     /// Computes treasure-relic indices an AI bot should avoid so it never contests human players'
     /// chosen relics (and avoids colliding with earlier AI bots' votes whenever uncontested relics exist).

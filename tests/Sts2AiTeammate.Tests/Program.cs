@@ -53,14 +53,16 @@ internal static class Program
     {
         var prefs = new TeammatePreferences();
         Assert(prefs.VotingMode == TeammateVotingMode.FollowHuman, "Default voting mode must be FollowHuman");
-        Assert(prefs.ActionDelayMs == 450, "Default action delay must match AutoPlay (450ms / 0.45s)");
+        Assert(prefs.ActionDelayMs == 1500, "Default shared AI action gap must be 1.5s");
 
         prefs.CycleVotingMode();
         prefs.StepSpeed(1);
-        Assert(prefs.ActionDelayMs == 800, "Left-click step +1 should move 0.45s -> 0.80s");
+        Assert(prefs.ActionDelayMs == 2500, "Left-click step +1 should move 1.50s -> 2.50s");
+        prefs.StepSpeed(1);
+        Assert(prefs.ActionDelayMs == 5000, "Slowest preset must be 5s");
         prefs.StepSpeed(-2);
-        Assert(prefs.ActionDelayMs == 250, "Right-click step -2 should move 0.80s -> 0.25s");
-        prefs.StepSpeed(2); // back to 800ms for persistence round-trip
+        Assert(prefs.ActionDelayMs == 1500, "Right-click step -2 should move 5.00s -> 1.50s");
+        prefs.StepSpeed(-1); // 800ms for persistence round-trip
         prefs.CycleCombatCoopMode();
 
         string json = prefs.ToJson();
@@ -178,6 +180,18 @@ internal static class Program
         Assert(TeammateDecisionLogic.IsPacingReady(nowMs: 100, lastActionMs: 0, delayMs: 400), "First action fires immediately");
         Assert(!TeammateDecisionLogic.IsPacingReady(nowMs: 300, lastActionMs: 100, delayMs: 400), "Wait until delay elapses");
         Assert(TeammateDecisionLogic.IsPacingReady(nowMs: 500, lastActionMs: 100, delayMs: 400), "Ready once delay elapses");
+
+        // Turn opening: pause at least 2s before the first AI card, then keep the shared gap.
+        Assert(!TeammateDecisionLogic.IsCombatPacingReady(nowMs: 11_900, lastActivityMs: 9_000, turnOpenedMs: 10_000, botsActedThisTurn: false, gapMs: 800),
+            "First AI action must wait for the turn-opening pause");
+        Assert(TeammateDecisionLogic.IsCombatPacingReady(nowMs: 12_000, lastActivityMs: 9_000, turnOpenedMs: 10_000, botsActedThisTurn: false, gapMs: 800),
+            "First AI action fires after the turn-opening pause");
+        Assert(!TeammateDecisionLogic.IsCombatPacingReady(nowMs: 14_000, lastActivityMs: 9_000, turnOpenedMs: 10_000, botsActedThisTurn: false, gapMs: 5000),
+            "A longer gap also lengthens the turn-opening pause");
+        Assert(!TeammateDecisionLogic.IsCombatPacingReady(nowMs: 13_000, lastActivityMs: 12_500, turnOpenedMs: 10_000, botsActedThisTurn: true, gapMs: 800),
+            "Later actions wait for the gap after the last activity");
+        Assert(TeammateDecisionLogic.IsCombatPacingReady(nowMs: 10_500, lastActivityMs: 9_500, turnOpenedMs: 10_000, botsActedThisTurn: true, gapMs: 800),
+            "The opening pause applies only to the first AI action of a turn");
     }
 
     private static void TestCustomBotNamesAndTreasureRelicBans()
