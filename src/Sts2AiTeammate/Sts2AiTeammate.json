@@ -3,7 +3,7 @@
   "name": "STS2 AI Teammate",
   "author": "ss_ai",
   "description": "Lightweight AI teammate add-on for STS2 AI Helper & Auto-Play (Sts2AiAutoPlay): add 1-3 SpireNet AI teammates in a single window or mixed with friends. Directly reuses Sts2AiAutoPlay's pure-.NET 9 engine and COOP.snm model.",
-  "version": "0.1.1",
+  "version": "0.1.2-rc.1",
   "has_pck": false,
   "has_dll": true,
   "dependencies": [

@@ -1,5 +1,11 @@
 # Updates & Credits
 
+## v0.1.2-rc.1 (2026-12-29, Preview)
+
+- **Major frame-drop & stutter fix**: Moved all AI teammate neural-network inference to background threads with per-bot caching and 150ms throttling, eliminating per-frame main-thread blocking and disk probes; collapsed HUD panels/cards now skip hand/potion recommendation scans.
+- **Slower AI pacing**: All AI teammates share one action gap (default 1.5s, adjustable 0.10s–5s) with a ~2s pause at the start of each turn.
+- **Humans act first**: In events, rest sites, shops, post-combat rewards and act-change votes, AI teammates wait until every living human player is done.
+
 ## v0.1.1-rc.3 (2026-12-29, Preview)
 
 - **Shared In-Memory Model Cache & Faster Readiness**: Shares the loaded `COOP.snm` instance directly with `Sts2AiAutoPlay >= 0.3.5-rc.1` via `SharedSnmModelCache` and lazy `.snm` header probing, avoiding duplicate weight loads and lowering memory usage.
