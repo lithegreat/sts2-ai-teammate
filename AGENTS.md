@@ -25,7 +25,8 @@
    - 与 `Sts2AiAutoPlay` 同进程加载时必须校验 `CoreApiVersion.Supports(1, 1)`，并调用幂等入口 `SpireObsBridge.EnsureObsHooksInstalled(SharedModContract.SharedObsHarmonyId)` 与 `RegisterRunContextProvider()`；HUD 经 `HudExtensionRegistry` 挂载至主 Mod 面板（`F6` 暂停/继续，不与主 Mod `F7–F10` 冲突）。
    - 打包脚本 `scripts/package_mod.py` 与 CI 均自动运行 `third_party/sts2-ai-core/scripts/check_cross_mod_compat.py`（CI 会拉取 `lithegreat/sts2-ai` 做双向契约校验；本机可加 `--build` 联合编译双 Mod 并跑双份 PE 审计）。
 5. **10 国语言、创意工坊与文档同步**
-   - 局内 UI 文案（`src/Sts2AiTeammate/i18n/{deu,eng,esp,fra,jpn,kor,ptb,rus,zhs,zht}.json`）与创意工坊文案（`src/Sts2AiTeammate/workshop/description.txt` + `workshop/i18n/` 全部 10 国语言）须同步维护；`workshop/mod_id.txt`（`3865124550`）严禁删除或清空，以免误建重复工坊条目。
+   - 局内 UI 文案（`src/Sts2AiTeammate/i18n/{deu,eng,esp,fra,jpn,kor,ptb,rus,zhs,zht}.json`）与创意工坊文案（`src/Sts2AiTeammate/workshop/description.txt` + `workshop/i18n/` 全部 10 国语言）须同步维护（默认 `description.txt` 仅用英文且与 `description.english.txt` 一致）；`workshop/mod_id.txt`（`3865124550`）严禁删除或清空，以免误建重复工坊条目。
+   - 创意工坊描述的「最近更新 / Recent Updates」小节（开源致谢之前，前后用 `[hr][/hr]` 分隔）：**每次更新/发版时须同步更新全部 10 国语言，保留最近两次精简的面向玩家的更新说明**（含重要修复，取自 `CHANGELOG.md` 面向玩家部分），同时更新 `workshop/i18n/metadata.json` 中各语言的 `changeNote`（不要手写 `v版本号` 前缀，由 `upload_workshop.py` 自动校验并拼接）。
    - 玩家说明书站（`site/docs/` + `mkdocs.yml`，经 `third_party/sts2-ai-core/scripts/mkdocs_shared_docs.py` 复用通用章节）仅存放本插件专属页面（`index*.md`、`ai-teammate*.md`、`changelog*.md`、`assets/cover.png`），变更玩家可见功能时须同步更新中英文页面、`README*.md`、`CHANGELOG.md` 与 `AGENTS.md`。
 6. **原子化 Git 提交**
    - 每次提交只包含一个逻辑完整、可独立回滚的变更；提交前确认 `git status` 与 `git diff` 干净准确。

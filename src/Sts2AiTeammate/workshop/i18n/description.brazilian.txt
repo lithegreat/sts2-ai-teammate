@@ -38,6 +38,12 @@ Código-fonte: [url=https://github.com/lithegreat/sts2-ai-teammate]https://githu
 
 [hr][/hr]
 [h2]Atualizações recentes[/h2]
+[b]v0.1.1[/b]
+[list]
+[*] Cache em memória do modelo cooperativo e rastreamento da pilha compartilhados com o mod principal (v0.3.5+), reduzindo RAM e acelerando o lobby.
+[*] Criação de sala cooperativa offline quando o Steam está desconectado e correção do travamento em "Aguardando outros jogadores".
+[*] Em coop misto os bots aguardam todos os jogadores humanos vivos (incluindo escolha de relíquia), com melhor isolamento do cliente e estabilidade.
+[/list]
 [b]v0.1.0[/b]
 [list]
 [*] Lançamento inicial: 1–3 aliados IA, HUD unificado com comando manual, 10 idiomas, votação justa de relíquias, avanço de ato e compatibilidade com QuickSL.

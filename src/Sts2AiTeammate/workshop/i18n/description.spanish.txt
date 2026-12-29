@@ -38,6 +38,12 @@ Código fuente: [url=https://github.com/lithegreat/sts2-ai-teammate]https://gith
 
 [hr][/hr]
 [h2]Actualizaciones recientes[/h2]
+[b]v0.1.1[/b]
+[list]
+[*] Caché en memoria del modelo cooperativo y seguimiento del mazo compartidos con el mod principal (v0.3.5+) para menor consumo de RAM y carga más rápida.
+[*] Creación de salas cooperativas sin conexión cuando Steam está offline y corrección del bloqueo en «Esperando a otros jugadores».
+[*] En cooperativo mixto los bots esperan a todos los jugadores humanos vivos (incluida la elección de reliquias), con mayor aislamiento de cliente y estabilidad.
+[/list]
 [b]v0.1.0[/b]
 [list]
 [*] Versión inicial: 1–3 compañeros IA, HUD unificado con órdenes manuales, 10 idiomas, votación de reliquias sin robos, cambio de acto y compatibilidad con QuickSL.

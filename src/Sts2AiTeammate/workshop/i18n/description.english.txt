@@ -38,6 +38,12 @@ Source code & feedback: [url=https://github.com/lithegreat/sts2-ai-teammate]http
 
 [hr][/hr]
 [h2]Recent Updates[/h2]
+[b]v0.1.1[/b]
+[list]
+[*] Shared in-memory co-op model and draw-pile tracking with AI Helper & Auto-Play (v0.3.5+) for lower memory usage and faster lobby readiness.
+[*] Offline multiplayer hosting fallback when Steam is offline or lobby creation fails, plus a fix for lobbies stalling on "Waiting for Other Players".
+[*] Hybrid co-op now waits for all alive human players (including treasure relic picks), with cleaner client isolation and stability fixes.
+[/list]
 [b]v0.1.0[/b]
 [list]
 [*] Initial release: add 1–3 SpireNet AI teammates in a single window or mixed with real friends.

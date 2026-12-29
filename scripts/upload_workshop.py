@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -154,6 +155,47 @@ def versioned_change_note(version: str, note: str) -> str:
     return f"{tag}\n{note}" if note else tag
 
 
+def validate_workshop_descriptions(version: str) -> None:
+    """Verify description.txt matches English i18n and all 10 locales carry the latest <=2 release notes."""
+    default_desc = WORKSHOP_SRC / "description.txt"
+    en_desc = I18N_DIR / "description.english.txt"
+    if not default_desc.is_file() or not en_desc.is_file():
+        raise ScriptError("Missing workshop/description.txt or workshop/i18n/description.english.txt")
+    if default_desc.read_text(encoding="utf-8") != en_desc.read_text(encoding="utf-8"):
+        raise ScriptError("workshop/description.txt must match workshop/i18n/description.english.txt")
+
+    metadata = json.loads((I18N_DIR / "metadata.json").read_text(encoding="utf-8-sig"))
+    is_prerelease = "-" in version
+    expected_tag = f"v{version}"
+    version_heading_re = re.compile(r"^\[b\](v\d+\.\d+\.\d+(?:-[^\[\]]+)?)\[/b\]\s*$", re.MULTILINE)
+
+    errors: list[str] = []
+    for lang, entry in metadata.items():
+        desc_path = I18N_DIR / entry["descriptionFile"]
+        if not desc_path.is_file():
+            errors.append(f"{lang}: missing {entry['descriptionFile']}")
+            continue
+        text = desc_path.read_text(encoding="utf-8")
+        parts = text.split("[hr][/hr]")
+        if len(parts) < 3:
+            errors.append(f"{lang}: missing Recent Updates section delimited by [hr][/hr]")
+            continue
+        recent_block = parts[-2]
+        found_versions = version_heading_re.findall(recent_block)
+        if not found_versions:
+            errors.append(f"{lang}: Recent Updates section has no [b]vX.Y.Z[/b] version heading")
+            continue
+        if len(found_versions) > 2:
+            errors.append(f"{lang}: Recent Updates section must keep at most 2 versions, found {found_versions}")
+        if not is_prerelease and found_versions[0] != expected_tag:
+            errors.append(
+                f"{lang}: Recent Updates top version is {found_versions[0]}, expected {expected_tag}"
+            )
+
+    if errors:
+        raise ScriptError("Workshop description validation failed:\n  - " + "\n  - ".join(errors))
+
+
 def upload_workshop(uploader: Path, workspace: Path) -> None:
     if not IS_WSL:
         try:
@@ -238,6 +280,7 @@ def main(argv: list[str] | None = None) -> None:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8-sig"))
     version = manifest["version"]
     ws_dir = args.workshop_dir.resolve()
+    validate_workshop_descriptions(version)
 
     if args.i18n_only:
         i18n_proj = find_i18n_project(args.i18n_project)
