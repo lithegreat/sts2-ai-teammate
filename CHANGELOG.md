@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.0] - 2026-12-29
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **同步遵守卡牌/遗物黑名单**：AI 队友现在自动与主 Mod（`Sts2AiAutoPlay >= 0.4.0`）共享同一份卡牌与遗物黑名单配置及生效范围（仅永久获取 / 含战斗临时选牌）；在主 Mod 设置窗口修改后，AI 队友在下一帧即可生效。
+- **联机宝箱避让优先保护**：在多人宝箱遗物投票中，避让真人队友已选遗物的优先级高于软黑名单，确保 AI 队友不会为了避开黑名单遗物而与真人抢夺遗物。
+- 补充创意工坊 10 国语言标签并更新实机介绍视频链接。
+
+**English**
+- **Synced Card & Relic Blacklist**: AI teammates now share the same card/relic acquisition blacklist and scope ("Permanent only" / "Include combat picks") configured in `Sts2AiAutoPlay >= 0.4.0`, updating live on the next frame whenever you change settings.
+- **Non-Stealing Priority on Co-op Chests**: In multiplayer treasure relic votes, avoiding human players' chosen relics takes priority over soft blacklist bans so AI teammates never contest a human ally's relic pick.
+- Added all 10 Steam Workshop language tags and updated demo video links.
+
+### 开发者变更 / Developer Changes
+- 升级共享核心 `third_party/sts2-ai-core` 至 `5f4340a`（与 `sts2-ai` `v0.4.0` 对齐；含 `CoreApiVersion` `1.3` 黑名单契约及共享文档站视频与胜率更新），前置依赖提升为 `Sts2AiAutoPlay >= 0.4.0`。
+- 创意工坊 `workshop.json` 补齐 10 个官方语言标签，同步更新全部 10 国语言工坊描述（`v0.2.0` / `v0.1.2`）与 `metadata.json`。
+
 ## [0.2.0-rc.1] - 2026-12-29 (Preview)
 
 ### 面向玩家 / Player-Facing

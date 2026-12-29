@@ -38,17 +38,17 @@ Quellcode: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.co
 
 [hr][/hr]
 [h2]Neueste Updates[/h2]
+[b]v0.2.0[/b]
+[list]
+[*] Karten-/Relikt-Sperrliste synchronisiert: KI-Mitspieler teilen dieselbe Sperrliste und denselben Bereich (nur dauerhaft / inkl. Kampfauswahl) mit Sts2AiAutoPlay >= 0.4.0; Änderungen wirken ab dem nächsten Frame.
+[*] Nicht-Stehlen-Priorität bei Koop-Truhen: das Vermeiden der Reliktwahl menschlicher Spieler hat Vorrang vor der weichen Sperrliste.
+[*] Alle 10 Workshop-Sprachtags ergänzt.
+[/list]
 [b]v0.1.2[/b]
 [list]
 [*] Großer Fix für Frame-Drops & Ruckler: gesamte KI-Inferenz in Hintergrund-Threads mit Bot-Cache, 150-ms-Drosselung und Kampfzustands-Fingerabdruck verlagert; eingeklappte Panels/Karten überspringen Scans.
 [*] Langsameres KI-Tempo: alle KI-Mitspieler teilen eine gemeinsame Pause (Standard 1,5 s, 0,10–5 s) ab der letzten gespielten Karte (inkl. deiner) und warten ~2 s zu Beginn jedes Zugs.
 [*] Menschen zuerst: in Ereignissen, Lagerfeuern, Läden, Belohnungen und Akt-Abstimmungen warten die Bots auf alle lebenden menschlichen Spieler. Erfordert Sts2AiAutoPlay >= 0.3.6.
-[/list]
-[b]v0.1.1[/b]
-[list]
-[*] Gemeinsamer Arbeitsspeicher-Cache für das Koop-Modell und Nachziehstapel-Tracking mit dem Haupt-Mod (v0.3.5+) für geringeren Speicherverbrauch und schnelleren Lobby-Start.
-[*] Offline-Mehrspieler-Hosting bei getrenntem Steam sowie Fix für hängende „Warten auf andere Spieler“-Lobbys.
-[*] Im gemischten Koop warten Bots nun auf alle lebenden Spieler (inkl. Truhen-Reliktwahl); verbesserte Client-Isolation und Stabilität.
 [/list]
 
 [hr][/hr]

@@ -1,9 +1,19 @@
 {
   "title": "AI 魔王护（1-3名联机AI队友） | AI Teammate (1-3 Co-op Bots)",
   "visibility": "public",
-  "changeNote": "Major frame-drop & stutter fix (async inference + CombatStateFingerprint fast-skip + 150ms throttling), shared slower AI pacing (default 1.5s), humans act first in non-combat rooms, and requires Sts2AiAutoPlay >= 0.3.6.",
+  "changeNote": "Synced card & relic acquisition blacklist with Sts2AiAutoPlay >= 0.4.0 (live updates, permanent-only or include combat picks), non-stealing priority in co-op treasure relic votes, all 10 Steam Workshop language tags, and updated demo video links.",
   "tags": [
-    "QoL"
+    "QoL",
+    "English",
+    "Simplified Chinese",
+    "Traditional Chinese",
+    "French",
+    "German",
+    "Japanese",
+    "Korean",
+    "Portuguese - Brazil",
+    "Russian",
+    "Spanish - Spain"
   ],
   "dependencies": [
     3858623880

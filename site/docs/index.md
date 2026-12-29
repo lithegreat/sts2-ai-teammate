@@ -10,11 +10,20 @@
 
 [前往 Steam 创意工坊订阅 AI 魔王护](https://steamcommunity.com/sharedfiles/filedetails/?id=3865124550){ .md-button .md-button--primary }
 [阅读 AI 队友使用指南](ai-teammate.md){ .md-button }
+[实机介绍视频（B站）](https://www.bilibili.com/video/BV1zC2uzoEEx/){ .md-button }
 [订阅前置主 Mod（AutoPlay）](https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880){ .md-button }
 
 !!! warning "开始前确认两件事"
     1. 游戏需切换到 **`public-beta` 分支（`v0.115.0` 或更新版本）**，详见[安装与准备](install.md)。
     2. 需**同时启用**主 Mod **AI 辅助与自动打牌（`Sts2AiAutoPlay >= 0.3.4`）** 与 **AI 魔王护（`Sts2AiTeammate`）**。
+
+## 实机介绍视频
+
+<div class="video-embed">
+  <iframe src="https://player.bilibili.com/player.html?bvid=BV1zC2uzoEEx&amp;autoplay=0" title="《杀戮尖塔 2》开源 AI 助手 &amp; AI 队友实机演示" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+</div>
+
+如果上方播放器无法加载，可以直接前往 B 站观看：[《杀戮尖塔 2》开源 AI 助手 & AI 队友实机演示](https://www.bilibili.com/video/BV1zC2uzoEEx/)。
 
 ## 3 步快速开局
 

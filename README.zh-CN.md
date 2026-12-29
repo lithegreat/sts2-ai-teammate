@@ -14,6 +14,7 @@
 
 - 需同时安装并启用 **STS2 AI Helper & Auto-Play（`Sts2AiAutoPlay >= 0.3.5`）**（Steam 创意工坊订阅时会自动提示一键连带订阅）。两者通过共享核心的 `SharedSnmModelCache` 与 `RunContext` 共享内存中的 `COOP.snm` 与同局公开抽牌堆追踪，无重复内存开销。
 - 📖 **玩家使用说明书**：https://lithegreat.github.io/sts2-ai-teammate/
+- 🎬 **实机介绍视频（B站）**：[《杀戮尖塔 2》开源 AI 助手 & AI 队友实机演示](https://www.bilibili.com/video/BV1zC2uzoEEx/)
 - 🧩 **跨 Mod 兼容性架构与校验指南**：[third_party/sts2-ai-core/docs/CROSS_MOD_COMPAT.md](third_party/sts2-ai-core/docs/CROSS_MOD_COMPAT.md)
 
 ## 核心功能

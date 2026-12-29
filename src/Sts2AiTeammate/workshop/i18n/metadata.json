@@ -2,51 +2,51 @@
   "english": {
     "title": "AI Teammate (1-3 Co-op Bots)",
     "descriptionFile": "description.english.txt",
-    "changeNote": "- Major frame-drop & stutter fix: background async inference, per-bot caching, 150ms throttling & combat-state fingerprint fast-skipping\n- Slower AI pacing: shared action gap (default 1.5s, 0.10s–5s) and ~2s pause at turn start\n- Humans act first in events, rest sites, shops, rewards & act-change votes (requires Sts2AiAutoPlay >= 0.3.6)"
+    "changeNote": "- Synced Card & Relic Blacklist: automatically shares the same blacklist and scope (Permanent only / Include combat picks) with Sts2AiAutoPlay >= 0.4.0, updating live on the next frame\n- Co-op chest non-stealing priority: avoiding human players' chosen relics takes priority over soft blacklist bans\n- Added all 10 Steam Workshop language tags"
   },
   "schinese": {
     "title": "AI 魔王护（1-3名联机AI队友）",
     "descriptionFile": "description.schinese.txt",
-    "changeNote": "- 大幅修复战斗掉帧与卡顿：后台异步推理、按队友缓存、150ms 节流与战斗盘面指纹快路径\n- AI 出牌节奏放慢：共用出牌间隔（默认 1.5 秒，0.10–5 秒）与每回合初约 2 秒停顿\n- 事件/火堆/商店/奖励/过幕投票等待真人玩家先行（需 Sts2AiAutoPlay >= 0.3.6）"
+    "changeNote": "- 同步遵守卡牌/遗物黑名单：与主 Mod（Sts2AiAutoPlay >= 0.4.0）共享同一份黑名单与生效范围（仅永久获取 / 含战斗临时选牌），修改后下一帧即时生效\n- 联机宝箱避让优先保护：多人宝箱遗物投票中避让真人已选遗物优先于软黑名单\n- 补充创意工坊 10 国语言标签并更新实机介绍视频链接"
   },
   "tchinese": {
     "title": "AI 魔王護（1-3名連線AI隊友）",
     "descriptionFile": "description.tchinese.txt",
-    "changeNote": "- 大幅修復戰鬥掉幀與卡頓：背景非同步推論、按隊友快取、150ms 節流與戰鬥盤面指紋快路徑\n- AI 出牌節奏放慢：共用出牌間隔（預設 1.5 秒，0.10–5 秒）與每回合初約 2 秒停頓\n- 事件/火堆/商店/獎勵/過幕投票等待真人玩家先行（需 Sts2AiAutoPlay >= 0.3.6）"
+    "changeNote": "- 同步遵守卡牌/遺物黑名單：與主 Mod（Sts2AiAutoPlay >= 0.4.0）共用同一份黑名單與生效範圍（僅永久取得 / 含戰鬥臨時選牌），修改後下一幀即時生效\n- 連線寶箱避讓優先保護：多人寶箱遺物投票中避讓真人已選遺物優先於軟黑名單\n- 補齊創意工坊 10 國語言標籤並更新實機介紹影片連結"
   },
   "japanese": {
     "title": "AI 味方（1-3人の協力AIボット）",
     "descriptionFile": "description.japanese.txt",
-    "changeNote": "- 戦闘中のフレーム低下を大幅修正：非同期推論・個別キャッシュ・150ms 節流・盤面指紋スキップ\n- AI の行動間隔を共通化（初期 1.5 秒、0.10〜5 秒）し、各ターン開始時に約 2 秒待機\n- 非戦闘ルームと投票で人間プレイヤーの完了を待機（Sts2AiAutoPlay >= 0.3.6 が必要）"
+    "changeNote": "- カード/レリック取得ブラックリストを同期：Sts2AiAutoPlay >= 0.4.0 と同じブラックリスト・適用範囲を共有し、変更は次のフレームで即反映\n- マルチ宝箱の譲り合い優先：人間の選択済みレリック回避をソフトブラックリストより優先\n- ワークショップの 10 言語タグを追加"
   },
   "koreana": {
     "title": "AI 동료 (1-3명 협동 AI 봇)",
     "descriptionFile": "description.koreana.txt",
-    "changeNote": "- 전투 프레임 드랍 대폭 수정: 백그라운드 비동기 추론, 봇별 캐싱, 150ms 스로틀 및 지문 빠른 스킵\n- AI 행동 간격 공유(기본 1.5초, 0.10~5초) 및 턴 시작 약 2초 대기\n- 이벤트/휴식터/상점/보상/막 전환 투표에서 인간 우선 행동 (Sts2AiAutoPlay >= 0.3.6 필요)"
+    "changeNote": "- 카드/유물 블랙리스트 동기화: Sts2AiAutoPlay >= 0.4.0과 동일한 블랙리스트 및 적용 범위를 공유하며 변경 후 다음 프레임에 즉시 반영\n- 협동 보물상자 양보 우선: 인간 플레이어가 고른 유물 회피가 소프트 블랙리스트보다 우선\n- 창작마당 10개 언어 태그 추가"
   },
   "russian": {
     "title": "ИИ-союзники (1-3 бота для кооператива)",
     "descriptionFile": "description.russian.txt",
-    "changeNote": "- Исправлены просадки FPS: фоновый инференс, кэш по ботам, троттлинг 150 мс и быстрый пропуск сканов боя\n- Общая пауза ИИ (1,5 с, 0,10–5 с) и пауза ~2 с в начале хода\n- В событиях, кострах, магазинах, наградах и переходах боты ждут игроков (нужен Sts2AiAutoPlay >= 0.3.6)"
+    "changeNote": "- Синхронизация чёрного списка карт/реликвий: общий список и область действия с Sts2AiAutoPlay >= 0.4.0, обновление со следующего кадра\n- Приоритет не-перехвата в сундуках: избегание выбора живых игроков важнее мягкого чёрного списка\n- Добавлены все 10 языковых тегов мастерской"
   },
   "german": {
     "title": "KI-Mitspieler (1-3 Koop-Bots)",
     "descriptionFile": "description.german.txt",
-    "changeNote": "- Großer Fix für Frame-Drops: asynchrone Hintergrund-Inferenz, Bot-Cache, 150-ms-Drosselung & Fingerabdruck-Skip\n- Gemeinsame KI-Pause (Standard 1,5 s, 0,10–5 s) und ~2 s Pause zu Zugbeginn\n- Menschen handeln zuerst in Ereignissen, Lagern, Läden, Belohnungen & Akt-Wahl (Sts2AiAutoPlay >= 0.3.6)"
+    "changeNote": "- Karten-/Relikt-Sperrliste synchronisiert: teilt dieselbe Sperrliste und denselben Bereich mit Sts2AiAutoPlay >= 0.4.0, ab dem nächsten Frame aktiv\n- Nicht-Stehlen-Priorität bei Koop-Truhen: Vermeidung der Reliktwahl menschlicher Spieler hat Vorrang vor der weichen Sperrliste\n- Alle 10 Workshop-Sprachtags ergänzt"
   },
   "french": {
     "title": "Alliés IA (1-3 bots coop)",
     "descriptionFile": "description.french.txt",
-    "changeNote": "- Correction majeure des chutes de FPS : inférence asynchrone, cache par bot, 150 ms et empreinte de combat\n- Délai IA commun ralenti (1,5 s par défaut, 0,10–5 s) et ~2 s de pause en début de tour\n- Les humains agissent en premier dans les salles hors combat et votes (Sts2AiAutoPlay >= 0.3.6)"
+    "changeNote": "- Liste noire cartes/reliques synchronisée : partage la même liste et portée avec Sts2AiAutoPlay >= 0.4.0, active dès l'image suivante\n- Priorité au non-vol dans les coffres coop : éviter le choix des joueurs humains passe avant la liste noire souple\n- Ajout des 10 tags de langue du Workshop"
   },
   "spanish": {
     "title": "Compañeros IA (1-3 bots cooperativos)",
     "descriptionFile": "description.spanish.txt",
-    "changeNote": "- Gran corrección de caídas de FPS: inferencia en segundo plano, caché por bot, 150 ms y huella de combate\n- Pausa compartida de IA (1,5 s por defecto, 0,10–5 s) y ~2 s al inicio del turno\n- Humanos actúan primero en salas fuera de combate y votos (Sts2AiAutoPlay >= 0.3.6)"
+    "changeNote": "- Lista negra de cartas/reliquias sincronizada: comparte la misma lista y alcance con Sts2AiAutoPlay >= 0.4.0, activa en el siguiente fotograma\n- Prioridad de no robar en cofres coop: evitar la reliquia elegida por humanos tiene prioridad sobre la lista negra suave\n- Añadidas las 10 etiquetas de idioma del Workshop"
   },
   "brazilian": {
     "title": "Aliados IA (1-3 bots cooperativos)",
     "descriptionFile": "description.brazilian.txt",
-    "changeNote": "- Grande correção de quedas de FPS: inferência em segundo plano, cache por bot, 150 ms e impressão digital\n- Intervalo compartilhado de IA (padrão 1,5 s, 0,10–5 s) e ~2 s no início do turno\n- Humanos agem primeiro em salas fora de combate e votos (Sts2AiAutoPlay >= 0.3.6)"
+    "changeNote": "- Lista negra de cartas/relíquias sincronizada: compartilha a mesma lista e escopo com Sts2AiAutoPlay >= 0.4.0, ativa no próximo quadro\n- Prioridade de não roubar em baús coop: evitar a relíquia escolhida por humanos tem prioridade sobre a lista negra leve\n- Adicionadas as 10 tags de idioma da Oficina"
   }
 }

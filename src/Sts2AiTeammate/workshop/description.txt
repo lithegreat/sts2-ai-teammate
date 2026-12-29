@@ -38,17 +38,17 @@ Source code & feedback: [url=https://github.com/lithegreat/sts2-ai-teammate]http
 
 [hr][/hr]
 [h2]Recent Updates[/h2]
+[b]v0.2.0[/b]
+[list]
+[*] Synced Card & Relic Blacklist: AI teammates now share the same blacklist and scope (Permanent only / Include combat picks) configured in Sts2AiAutoPlay >= 0.4.0, updating live on the next frame whenever you change settings.
+[*] Non-stealing priority on co-op chests: avoiding human players' chosen relics takes priority over soft blacklist bans so AI teammates never contest a human ally's relic pick.
+[*] Added all 10 Steam Workshop language tags.
+[/list]
 [b]v0.1.2[/b]
 [list]
 [*] Major frame-drop & stutter fix: moved all AI teammate inference to background threads with per-bot caching, 150ms throttling, and combat-state fingerprint fast-skipping; collapsed HUD panels/cards skip hand/potion scans.
 [*] Slower AI pacing: all AI teammates share one action gap (default 1.5s, adjustable 0.10s–5s) counted from the last card that resolved, including yours, and pause ~2s at the start of each turn. Previously saved speeds reset to the new default.
 [*] Humans act first: in events, rest sites, shops, post-combat rewards and act-change votes, AI teammates wait until every living human player is done (rewards after you close yours; shops after your next map vote). Requires Sts2AiAutoPlay >= 0.3.6.
-[/list]
-[b]v0.1.1[/b]
-[list]
-[*] Shared in-memory co-op model and draw-pile tracking with AI Helper & Auto-Play (v0.3.5+) for lower memory usage and faster lobby readiness.
-[*] Offline multiplayer hosting fallback when Steam is offline or lobby creation fails, plus a fix for lobbies stalling on "Waiting for Other Players".
-[*] Hybrid co-op now waits for all alive human players (including treasure relic picks), with cleaner client isolation and stability fixes.
 [/list]
 
 [hr][/hr]
