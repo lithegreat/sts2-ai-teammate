@@ -1,7 +1,7 @@
 {
   "title": "AI 魔王护（1-3名联机AI队友） | AI Teammate (1-3 Co-op Bots)",
-  "visibility": "friends_only",
-  "changeNote": "Initial release: add 1-3 SpireNet AI teammates in a single window or mixed with friends.",
+  "visibility": "public",
+  "changeNote": "Offline multiplayer hosting, lobby ready-state fix, hybrid co-op waiting & client isolation, shared COOP.snm cache & DrawPileKnowledge with Sts2AiAutoPlay >= 0.3.5, and HUD TreeExiting cleanup.",
   "tags": [
     "QoL"
   ],

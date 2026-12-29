@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.1] - 2026-12-29
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **跨 Mod 共享内存模型与同局公平观测共享**：与 `Sts2AiAutoPlay >= 0.3.5` 直接共享进程内 `COOP.snm` 模型实例与同局 `DrawPileKnowledge` 公平观测上下文，减少内存占用并加快进入多人房间的就绪速度；内置运行期 `CoreApiVersion` v1.1 兼容校验。
+- **支持 Steam 离线模式直接创建多人房**：Steam 离线模式、大厅创建失败/超时或无 Steam 下端口被占用时，自动回退到本机离线多人房（`OfflineLocalNetHost`），保留原 SteamID64 确保存档互通。
+- **修复大厅点准备卡“正在等待其他玩家”与混排协同增强**：补发标准 `LobbyPlayerSetReadyMessage` 并即时检测全员就绪；混排对局中等待全部存活真人玩家并避开所有真人的宝箱遗物选择。
+- **客户端隔离与稳定性提升**：真人好友作为客户端同装本 Mod 时不再误触发主机端同步；接入按槽位隔离的防死循环保护、`TreeExiting` 控件引用清理与模型加载失败重试退避。
+
+**English**
+- **Shared In-Memory Model Cache & Fair Draw-Pile Sharing**: Shares the loaded `COOP.snm` instance (`SharedSnmModelCache`) and per-run `DrawPileKnowledge` (`RunContext`) with `Sts2AiAutoPlay >= 0.3.5` to reduce memory use and speed up lobby readiness; enforces runtime `CoreApiVersion` v1.1 compatibility.
+- **Offline Multiplayer Hosting Support**: Automatically falls back to `OfflineLocalNetHost` when Steam is offline, lobby creation fails/times out, or ENet port binding fails, preserving your native SteamID64 for save compatibility.
+- **Lobby Ready Fix & Hybrid Co-op Coordination**: Sends official `LobbyPlayerSetReadyMessage` on bot admission so runs start reliably; in mixed lobbies, AI bots wait for all alive human players and avoid contesting any human player's treasure relic pick.
+- **Client Isolation & Stability**: Prevents client-installed copies from triggering host-only hooks; adds per-bot `SpireNetCycleGuard`, HUD `TreeExiting` control cleanup, and model-load retry backoff.
+
+### 开发者变更 / Developer Changes
+- 正式发布 `v0.1.1`，前置依赖提升为 `Sts2AiAutoPlay >= 0.3.5`（聚合 `v0.1.1-rc.1`、`v0.1.1-rc.2` 与 `v0.1.1-rc.3` 全部改动）。
+- 创意工坊可见性切换为 `public`。
+
 ## [0.1.1-rc.3] - 2026-12-29 (Preview)
 
 ### 面向玩家 / Player-Facing

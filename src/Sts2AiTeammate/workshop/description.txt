@@ -2,7 +2,7 @@
 
 Play Slay the Spire 2 multiplayer co-op with [b]1–3 SpireNet AI teammates[/b] in a single game window — or mix AI bots with real friends in your host lobby!
 
-[b]Prerequisite Mod[/b]: Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI Helper & Auto-Play (Solo & Co-op)[/url] ([b]v0.3.4+[/b]) subscribed and enabled. This lightweight (~85 KB) add-on directly reuses its pure-.NET 9 engine and co-op model with zero duplicate files.
+[b]Prerequisite Mod[/b]: Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI Helper & Auto-Play (Solo & Co-op)[/url] ([b]v0.3.5+[/b]) subscribed and enabled. This lightweight (~85 KB) add-on directly reuses its pure-.NET 9 engine and co-op model with zero duplicate files.
 [b]Requires the public-beta branch (game v0.115.0 or later)[/b].
 
 [hr][/hr]

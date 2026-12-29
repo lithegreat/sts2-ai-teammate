@@ -2,7 +2,7 @@
 
 Juega al cooperativo de Slay the Spire 2 con [b]1–3 compañeros IA de SpireNet[/b] en una sola ventana, o mézclalos con amigos reales en tu sala.
 
-[b]Mod obligatorio[/b]: activa [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]Asistente IA y Juego Automático (Solo y Cooperativo)[/url] ([b]v0.3.4+[/b]). Este complemento ligero (~85 KB) reutiliza su motor y modelo cooperativo sin archivos duplicados.
+[b]Mod obligatorio[/b]: activa [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]Asistente IA y Juego Automático (Solo y Cooperativo)[/url] ([b]v0.3.5+[/b]). Este complemento ligero (~85 KB) reutiliza su motor y modelo cooperativo sin archivos duplicados.
 [b]Requiere la rama public-beta (juego v0.115.0 o posterior)[/b].
 
 [hr][/hr]

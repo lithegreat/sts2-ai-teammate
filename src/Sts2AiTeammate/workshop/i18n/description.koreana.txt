@@ -2,7 +2,7 @@
 
 [b]단일 게임 창[/b]에서 [b]1–3명의 SpireNet AI 동료[/b]와 슬레이 더 스파이어 2 멀티 협동 모드를 즐기세요! 친구와 혼합 로비도 지원합니다.
 
-[b]필수 선행 모드[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI 도우미 & 자동 플레이 (싱글&멀티)[/url] ([b]v0.3.4+[/b])를 함께 구독·활성화하세요. 약 85 KB 초경량 애드온으로 본체 모드의 추론 엔진과 협동 모델을 그대로 공유합니다.
+[b]필수 선행 모드[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI 도우미 & 자동 플레이 (싱글&멀티)[/url] ([b]v0.3.5+[/b])를 함께 구독·활성화하세요. 약 85 KB 초경량 애드온으로 본체 모드의 추론 엔진과 협동 모델을 그대로 공유합니다.
 [b]public-beta 브랜치(v0.115.0 이상)가 필요합니다[/b].
 
 [hr][/hr]

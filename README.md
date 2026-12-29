@@ -12,7 +12,7 @@ Designed as a **lightweight add-on (~100 KB)** for [STS2 AI Helper & Auto-Play (
 
 ## Prerequisites
 
-- **STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.5-rc.1`)** installed and enabled. Both mods share the in-memory `COOP.snm` instance via `SharedSnmModelCache` and per-run public draw-pile tracking via `RunContext`, and `Sts2AiTeammate` automatically uses the latest co-op model whenever `Sts2AiAutoPlay` updates.
+- **STS2 AI Helper & Auto-Play (`Sts2AiAutoPlay >= 0.3.5`)** installed and enabled. Both mods share the in-memory `COOP.snm` instance via `SharedSnmModelCache` and per-run public draw-pile tracking via `RunContext`, and `Sts2AiTeammate` automatically uses the latest co-op model whenever `Sts2AiAutoPlay` updates.
 - 📖 **Player Guide**: https://lithegreat.github.io/sts2-ai-teammate/en/
 - 🧩 **Cross-Mod Compatibility Architecture & Verification**: [third_party/sts2-ai-core/docs/CROSS_MOD_COMPAT.md](third_party/sts2-ai-core/docs/CROSS_MOD_COMPAT.md)
 

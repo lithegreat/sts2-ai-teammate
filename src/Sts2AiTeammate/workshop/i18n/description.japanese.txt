@@ -2,7 +2,7 @@
 
 [b]1つのゲームウィンドウ[/b]で [b]1〜3人の SpireNet AI 味方[/b]と『Slay the Spire 2』のマルチ協力プレイを楽しめます。ホストロビーでフレンドと混成プレイも可能です。
 
-[b]必須前提MOD[/b]：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI アシスト＆自動プレイ（ソロ＆マルチ）[/url]（[b]v0.3.4以降[/b]）を有効にしてください。約 85 KB の軽量アドオンで、本体MODの推論エンジンと協力モデルをそのまま共有します。
+[b]必須前提MOD[/b]：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]AI アシスト＆自動プレイ（ソロ＆マルチ）[/url]([b]v0.3.5以降[/b])を有効にしてください。約 85 KB の軽量アドオンで、本体MODの推論エンジンと協力モデルをそのまま共有します。
 [b]public-beta ブランチ（v0.115.0以降）が必要です[/b]。
 
 [hr][/hr]

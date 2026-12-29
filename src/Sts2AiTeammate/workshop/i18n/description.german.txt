@@ -2,7 +2,7 @@
 
 Spiele den Koop-Modus von Slay the Spire 2 mit [b]1–3 SpireNet-KI-Mitspielern[/b] in einem einzigen Fenster — oder mische Bots mit echten Freunden in deiner Host-Lobby!
 
-[b]Erforderlicher Mod[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]KI-Helfer & Auto-Play (Solo & Koop)[/url] ([b]v0.3.4+[/b]) muss aktiviert sein. Dieses leichte Add-on (~85 KB) nutzt dessen Engine und Koop-Modell ohne doppelte Dateien.
+[b]Erforderlicher Mod[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]KI-Helfer & Auto-Play (Solo & Koop)[/url] ([b]v0.3.5+[/b]) muss aktiviert sein. Dieses leichte Add-on (~85 KB) nutzt dessen Engine und Koop-Modell ohne doppelte Dateien.
 [b]Erfordert den Branch public-beta (Spielversion v0.115.0 oder neuer)[/b].
 
 [hr][/hr]
