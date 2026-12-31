@@ -2,51 +2,51 @@
   "english": {
     "title": "AI Teammate (1-3 Co-op Bots)",
     "descriptionFile": "description.english.txt",
-    "changeNote": "- Synced Card & Relic Blacklist: automatically shares the same blacklist and scope (Permanent only / Include combat picks) with Sts2AiAutoPlay >= 0.4.0, updating live on the next frame\n- Co-op chest non-stealing priority: avoiding human players' chosen relics takes priority over soft blacklist bans\n- Added all 10 Steam Workshop language tags"
+    "changeNote": "- Fixed AI teammates using the wrong turn number when ending turns or refreshing recommendations\n- Rewrote all 10 Workshop descriptions in a more natural, player-friendly tone\n- Updated co-op win rates (400 runs, 85.2% overall, avg floor 44.73) and fixed Chinese character names"
   },
   "schinese": {
     "title": "AI 魔王护（1-3名联机AI队友）",
     "descriptionFile": "description.schinese.txt",
-    "changeNote": "- 同步遵守卡牌/遗物黑名单：与主 Mod（Sts2AiAutoPlay >= 0.4.0）共享同一份黑名单与生效范围（仅永久获取 / 含战斗临时选牌），修改后下一帧即时生效\n- 联机宝箱避让优先保护：多人宝箱遗物投票中避让真人已选遗物优先于软黑名单\n- 补充创意工坊 10 国语言标签并更新实机介绍视频链接"
+    "changeNote": "- 修复 AI 队友结束回合或刷新推荐时可能用错回合号的问题\n- 重写全部 10 国语言的创意工坊介绍，读起来更自然、更面向玩家\n- 修正角色译名（储君 / 亡灵契约师），并更新多人胜率参考（400 局 85.2%，均层 44.73）"
   },
   "tchinese": {
     "title": "AI 魔王護（1-3名連線AI隊友）",
     "descriptionFile": "description.tchinese.txt",
-    "changeNote": "- 同步遵守卡牌/遺物黑名單：與主 Mod（Sts2AiAutoPlay >= 0.4.0）共用同一份黑名單與生效範圍（僅永久取得 / 含戰鬥臨時選牌），修改後下一幀即時生效\n- 連線寶箱避讓優先保護：多人寶箱遺物投票中避讓真人已選遺物優先於軟黑名單\n- 補齊創意工坊 10 國語言標籤並更新實機介紹影片連結"
+    "changeNote": "- 修復 AI 隊友結束回合或重新整理推薦時可能用錯回合數的問題\n- 重寫全部 10 國語言的創意工坊介紹，讀起來更自然、更面向玩家\n- 修正角色譯名（儲君 / 亡靈契約師），並更新多人勝率參考（400 局 85.2%，均層 44.73）"
   },
   "japanese": {
     "title": "AI 味方（1-3人の協力AIボット）",
     "descriptionFile": "description.japanese.txt",
-    "changeNote": "- カード/レリック取得ブラックリストを同期：Sts2AiAutoPlay >= 0.4.0 と同じブラックリスト・適用範囲を共有し、変更は次のフレームで即反映\n- マルチ宝箱の譲り合い優先：人間の選択済みレリック回避をソフトブラックリストより優先\n- ワークショップの 10 言語タグを追加"
+    "changeNote": "- ターン終了やおすすめ更新時に AI 味方が誤ったターン番号を使う問題を修正\n- ワークショップの 10 言語の説明をより自然で読みやすく書き直し\n- マルチ勝率データを更新（400戦 総合 85.2%、平均階層 44.73）"
   },
   "koreana": {
     "title": "AI 동료 (1-3명 협동 AI 봇)",
     "descriptionFile": "description.koreana.txt",
-    "changeNote": "- 카드/유물 블랙리스트 동기화: Sts2AiAutoPlay >= 0.4.0과 동일한 블랙리스트 및 적용 범위를 공유하며 변경 후 다음 프레임에 즉시 반영\n- 협동 보물상자 양보 우선: 인간 플레이어가 고른 유물 회피가 소프트 블랙리스트보다 우선\n- 창작마당 10개 언어 태그 추가"
+    "changeNote": "- 턴 종료 및 추천 갱신 시 AI 동료가 잘못된 턴 번호를 쓰던 문제 수정\n- 창작마당 10개 언어 소개문을 더 자연스럽고 읽기 쉽게 다듬음\n- 협동 승률 참고 수치 업데이트 (400판 85.2%, 평균 층 44.73)"
   },
   "russian": {
     "title": "ИИ-союзники (1-3 бота для кооператива)",
     "descriptionFile": "description.russian.txt",
-    "changeNote": "- Синхронизация чёрного списка карт/реликвий: общий список и область действия с Sts2AiAutoPlay >= 0.4.0, обновление со следующего кадра\n- Приоритет не-перехвата в сундуках: избегание выбора живых игроков важнее мягкого чёрного списка\n- Добавлены все 10 языковых тегов мастерской"
+    "changeNote": "- Исправлен выбор номера хода у ИИ-союзников при завершении хода и обновлении рекомендаций\n- Переписаны описания на всех 10 языках — проще и ближе к игрокам\n- Обновлена статистика побед в кооперативе (400 игр, 85,2%, ср. этаж 44,73)"
   },
   "german": {
     "title": "KI-Mitspieler (1-3 Koop-Bots)",
     "descriptionFile": "description.german.txt",
-    "changeNote": "- Karten-/Relikt-Sperrliste synchronisiert: teilt dieselbe Sperrliste und denselben Bereich mit Sts2AiAutoPlay >= 0.4.0, ab dem nächsten Frame aktiv\n- Nicht-Stehlen-Priorität bei Koop-Truhen: Vermeidung der Reliktwahl menschlicher Spieler hat Vorrang vor der weichen Sperrliste\n- Alle 10 Workshop-Sprachtags ergänzt"
+    "changeNote": "- Fehler behoben, bei dem KI-Mitspieler beim Zugende oder Aktualisieren von Empfehlungen eine falsche Zugnummer nutzten\n- Alle 10 Workshop-Beschreibungen natürlicher und spielerfreundlicher neu geschrieben\n- Koop-Siegesraten aktualisiert (400 Spiele, 85,2 %, Ø Etage 44,73)"
   },
   "french": {
     "title": "Alliés IA (1-3 bots coop)",
     "descriptionFile": "description.french.txt",
-    "changeNote": "- Liste noire cartes/reliques synchronisée : partage la même liste et portée avec Sts2AiAutoPlay >= 0.4.0, active dès l'image suivante\n- Priorité au non-vol dans les coffres coop : éviter le choix des joueurs humains passe avant la liste noire souple\n- Ajout des 10 tags de langue du Workshop"
+    "changeNote": "- Correction du numéro de tour utilisé par les alliés IA pour finir leur tour ou actualiser les recommandations\n- Réécriture des descriptions dans les 10 langues pour un ton plus naturel\n- Mise à jour des taux de victoire coop (400 parties, 85,2 %, étage moy. 44,73)"
   },
   "spanish": {
     "title": "Compañeros IA (1-3 bots cooperativos)",
     "descriptionFile": "description.spanish.txt",
-    "changeNote": "- Lista negra de cartas/reliquias sincronizada: comparte la misma lista y alcance con Sts2AiAutoPlay >= 0.4.0, activa en el siguiente fotograma\n- Prioridad de no robar en cofres coop: evitar la reliquia elegida por humanos tiene prioridad sobre la lista negra suave\n- Añadidas las 10 etiquetas de idioma del Workshop"
+    "changeNote": "- Corregido el número de turno que usaban los compañeros IA al terminar el turno o actualizar recomendaciones\n- Reescritas las 10 descripciones del Workshop con un tono más natural para jugadores\n- Actualizadas las tasas de victoria cooperativas (400 partidas, 85,2 %, piso medio 44,73)"
   },
   "brazilian": {
     "title": "Aliados IA (1-3 bots cooperativos)",
     "descriptionFile": "description.brazilian.txt",
-    "changeNote": "- Lista negra de cartas/relíquias sincronizada: compartilha a mesma lista e escopo com Sts2AiAutoPlay >= 0.4.0, ativa no próximo quadro\n- Prioridade de não roubar em baús coop: evitar a relíquia escolhida por humanos tem prioridade sobre a lista negra leve\n- Adicionadas as 10 tags de idioma da Oficina"
+    "changeNote": "- Corrigido o número de turno usado pelos aliados IA ao encerrar o turno ou atualizar recomendações\n- Reescritas as 10 descrições da Oficina com um tom mais natural para jogadores\n- Atualizadas as taxas de vitória cooperativas (400 partidas, 85,2%, andar médio 44,73)"
   }
 }

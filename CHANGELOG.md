@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.1] - 2026-12-31
+
+### 面向玩家 / Player-Facing
+
+**中文**
+- **修复 AI 队友结束回合的回合号问题**：当 AI 队友的个人回合号与全局回合号不一致时，现在会使用正确的个人回合号来结束回合和刷新推荐，避免卡在回合里或推荐没更新。
+- **更新创意工坊介绍与角色译名**：重写全部 10 国语言的创意工坊描述，读起来更自然、更贴近玩家视角；修正中文字体中的角色译名（储君 / 亡灵契约师），并更新多人胜率参考数据（400 局总胜率 85.2%，均层 44.73）。
+
+**English**
+- **Fixed AI teammate turn-number handling**: AI teammates now use their own `TurnNumber` instead of the global round number when ending turns and refreshing combat recommendations, preventing stuck turns or stale recommendations when the two differ.
+- **Updated Steam Workshop descriptions & character names**: Rewrote all 10 Workshop descriptions in a more natural, player-friendly tone, fixed Chinese character names (储君 / 亡灵契约师), and updated co-op win-rate stats (400 runs, 85.2% overall, avg floor 44.73).
+
+### 开发者变更 / Developer Changes
+- `RemoteSeatDriver.cs`: `BuildCombatRecommendKey` 与两处 `EndPlayerTurnAction` 改为优先使用 `bot.PlayerCombatState?.TurnNumber`，缺省时回退 `cs.RoundNumber`。
+- `AGENTS.md`: 新增创意工坊文案规范（面向玩家、减少 AI 味、使用官方角色译名）。
+
 ## [0.2.0] - 2026-12-29
 
 ### 面向玩家 / Player-Facing

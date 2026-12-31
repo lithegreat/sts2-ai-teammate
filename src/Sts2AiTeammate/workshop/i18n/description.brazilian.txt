@@ -1,54 +1,53 @@
 [h1]Aliados IA (1–3 bots cooperativos)[/h1]
 
-Jogue o cooperativo de Slay the Spire 2 com [b]1–3 aliados IA SpireNet[/b] em uma única janela — ou misture bots com amigos reais no seu lobby!
+Jogue o cooperativo de Slay the Spire 2 mesmo sozinho: adicione de 1 a 3 aliados IA direto no lobby e comece em uma janela só, ou use os bots para preencher vagas com amigos.
 
-[b]Mod obrigatório[/b]: ative [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]Assistente IA e Jogo Automático (Solo e Cooperativo)[/url] ([b]v0.3.5+[/b]). Este complemento leve (~85 KB) reutiliza o motor e o modelo cooperativo sem arquivos duplicados.
+[b]Mod necessário[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]Assistente IA e Jogo Automático (Solo e Cooperativo)[/url] (v0.3.5 ou mais recente). Este complemento só adiciona os aliados IA e reutiliza os modelos do mod principal.
 [b]Requer o branch public-beta (jogo v0.115.0 ou superior)[/b].
 
 [hr][/hr]
-[h2]Principais recursos[/h2]
+[h2]O que o mod faz[/h2]
 [list]
-[*] [b]Bots no lobby em um clique[/b]: adicione 1–3 aliados IA, escolha qualquer um dos 6 personagens e personalize os nomes (salvos automaticamente).
-[*] [b]Carregamento automático e QuickSL[/b]: reconexão automática ao carregar saves cooperativos; compatível com [b]QuickSL[/b] e [b]RitsuLib[/b].
-[*] [b]Cooperativo completo[/b]: combates, recompensas, baús (sem roubar sua relíquia), fogueiras (cura Mend), lojas, eventos, mapa e avanço de ato após chefes.
-[*] [b]HUD unificado e comando manual[/b]: integrado ao HUD principal (10 idiomas). Veja cartas/poções dos bots ao vivo e dê comandos com um clique.
+[*] Adicionar bots no lobby: entre em Multijogador → Criar sala e adicione de 1 a 3 aliados IA no painel do canto superior direito. Dá para escolher qualquer um dos 6 personagens e trocar os nomes (salvos automaticamente).
+[*] Voltam ao carregar: ao carregar um save multijogador, os bots se reconectam e ficam prontos sozinhos. Também funciona com QuickSL e RitsuLib.
+[*] Jogam a run inteira: cartas, poções, recompensas, cura com Mend nas fogueiras, lojas, votos em eventos e no mapa, e avanço após chefes de ato. Nos baús, esperam você escolher primeiro e não pegam a sua relíquia.
+[*] Controle manual quando quiser: fica dentro do HUD do mod principal (10 idiomas). Dá para ver a mão e as poções de cada bot, clicar para mandar jogar (com escolha de alvo e estrelas ★ recomendadas) e alternar o modo de voto ou o ritmo do combate.
 [/list]
 
-[h2]Sobre o mod obrigatório: Assistente IA e Jogo Automático[/h2]
+[h2]Sobre o mod principal (Assistente IA e Jogo Automático)[/h2]
 [list]
-[*] [b]Todos os 6 personagens solo[/b]: modelos SpireNet v2.2 integrados (~92% de vitórias em Ascensão 10).
-[*] [b]Cooperativo multijogador (2–4 jogadores)[/b]: muda automaticamente para o modelo cooperativo, lê mãos/votos visíveis dos aliados, controla apenas o seu assento e aguarda quando um aliado tem jogada melhor.
-[*] [b]HUD local sem configuração[/b]: roda no jogo sem Python ou GPU. HUD arrastável em 10 idiomas (temas Spire e Classic), modo compacto, emblemas flutuantes e proteções de save/load.
-[*] [b]Jogo justo e 4 modos[/b]: usa apenas informações visíveis na tela (sem RNG ou ordem do baralho). [b]F7[/b] executa a melhor jogada, [b]F8[/b] alterna [b]Desligado / Assistente / Combate auto / Run completa auto[/b], [b]F9[/b] velocidade ([b]0.10s–2.50s[/b]) e [b]F10[/b] recolhe/expande o painel.
+[*] IA pronta para os 6 personagens solo e cooperativo de 2 a 4 jogadores. Sem Python, sem GPU e sem configuração extra.
+[*] No cooperativo, o mod principal controla só o seu lugar, lê as mãos e status visíveis dos aliados e espera um pouco quando compensa deixar um aliado jogar antes.
+[*] Usa só o que aparece na tela: nada de RNG, ordem do baralho ou eventos escondidos.
+[*] HUD arrastável em 10 idiomas (temas Spire e Classic, modo compacto e emblemas). Atalhos: F7 faz a melhor jogada, F8 alterna Desligado / Assistente / Combate auto / Run completa auto, F9 velocidade (0.10–2.50 s), F10 recolhe ou expande o painel.
 [/list]
 
-[h2]Taxas de vitória A10 (avaliação cega)[/h2]
+[h2]Taxas de vitória em Ascensão 10 (testes)[/h2]
 [list]
-[*] [b]Solo (SpireNet v2.2, média 91,8%)[/b]: Ironclad [b]91,9%[/b] | Silent [b]94,3%[/b] | Defect [b]95,6%[/b] | Regent [b]93,4%[/b] | Necrobinder [b]92,1%[/b] | Fool [b]83,7%[/b]
-[*] [b]Cooperativo (COOP.snm, 400 partidas, geral 85,2%, andar médio 44,73)[/b]: [b]2J[/b] 70,6% (113/160) | [b]3J[/b] 90,0% (90/100) | [b]4J[/b] 98,6% (138/140)
+[*] Solo (média 91,8%): Ironclad 91,9% | Silent 94,3% | Defect 95,6% | Regent 93,4% | Necrobinder 92,1% | Fool 83,7%
+[*] Cooperativo (400 partidas, geral 85,2%, andar médio 44,73): 2J 70,6% | 3J 90,0% | 4J 98,6%
 [/list]
 
 [h2]Atalho[/h2]
 [list]
-[*] [b]F6[/b]: Pausar / retomar aliados IA
+[*] [b]F6[/b]: Pausar / retomar aliados IA (separado de F7–F10)
 [/list]
 
-[b]Guia do jogador[/b]: [url=https://lithegreat.github.io/sts2-ai-teammate/en/]https://lithegreat.github.io/sts2-ai-teammate/en/[/url]
-Código-fonte: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+Guia: [url=https://lithegreat.github.io/sts2-ai-teammate/en/]https://lithegreat.github.io/sts2-ai-teammate/en/[/url]
+Código e feedback: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]
 [h2]Atualizações recentes[/h2]
+[b]v0.2.1[/b]
+[list]
+[*] Corrigido o número de turno usado pelos aliados IA ao encerrar o turno ou atualizar recomendações, evitando travamentos quando difere da rodada global.
+[*] Reescritas as 10 descrições da Oficina com um tom mais natural para jogadores e atualizadas as taxas de vitória cooperativas (400 partidas, 85,2%, andar médio 44,73).
+[/list]
 [b]v0.2.0[/b]
 [list]
-[*] Lista negra de cartas e relíquias sincronizada: os aliados IA compartilham a mesma lista e escopo (apenas permanentes / escolhas em combate incluídas) com Sts2AiAutoPlay >= 0.4.0, atualizando no próximo quadro.
-[*] Prioridade de não roubar em baús coop: evitar as relíquias escolhidas por jogadores humanos tem prioridade sobre a lista negra leve.
+[*] Compartilha a lista negra de cartas e relíquias com o mod principal (v0.4.0 ou mais recente). O que você mudar nas configurações vale na hora para os aliados IA, incluindo o escopo (apenas permanentes / escolhas em combate incluídas).
+[*] Nos baús cooperativos, evitar a relíquia escolhida por um jogador humano agora tem prioridade sobre a lista negra, para nenhum bot pegar a sua.
 [*] Adicionadas as 10 tags de idioma da Oficina.
-[/list]
-[b]v0.1.2[/b]
-[list]
-[*] Grande correção de quedas de FPS e travamentos: toda a inferência dos aliados IA foi movida para threads em segundo plano com cache por bot, limite de 150 ms e pulo por impressão digital de combate.
-[*] Ritmo de IA mais calmo: todos os bots compartilham um intervalo (padrão 1,5 s, 0,10–5 s) contado a partir da última carta resolvida (incluindo a sua), com pausa de ~2 s no início de cada turno.
-[*] Humanos primeiro: em eventos, fogueiras, lojas, recompensas e votos de ato, os bots esperam todos os jogadores humanos vivos. Requer Sts2AiAutoPlay >= 0.3.6.
 [/list]
 
 [hr][/hr]

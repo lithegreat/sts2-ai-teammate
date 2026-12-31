@@ -1,7 +1,7 @@
 {
   "title": "AI 魔王护（1-3名联机AI队友） | AI Teammate (1-3 Co-op Bots)",
   "visibility": "public",
-  "changeNote": "Synced card & relic acquisition blacklist with Sts2AiAutoPlay >= 0.4.0 (live updates, permanent-only or include combat picks), non-stealing priority in co-op treasure relic votes, all 10 Steam Workshop language tags, and updated demo video links.",
+  "changeNote": "Fixed AI teammate turn-number handling when ending turns and refreshing recommendations; rewrote all 10 Workshop descriptions to be more player-friendly; updated co-op win rates to 85.2% (400 runs, avg floor 44.73) and fixed Chinese character names.",
   "tags": [
     "QoL",
     "English",

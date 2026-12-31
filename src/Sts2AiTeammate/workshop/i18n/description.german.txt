@@ -1,54 +1,53 @@
 [h1]KI-Mitspieler (1–3 Koop-Bots)[/h1]
 
-Spiele den Koop-Modus von Slay the Spire 2 mit [b]1–3 SpireNet-KI-Mitspielern[/b] in einem einzigen Fenster — oder mische Bots mit echten Freunden in deiner Host-Lobby!
+Spiele den Koop-Modus von Slay the Spire 2 auch allein — pack dir in der Lobby einfach 1–3 KI-Mitspieler dazu und starte in einem Fenster, oder füll damit freie Plätze, wenn du mit Freunden spielst.
 
-[b]Erforderlicher Mod[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]KI-Helfer & Auto-Play (Solo & Koop)[/url] ([b]v0.3.5+[/b]) muss aktiviert sein. Dieses leichte Add-on (~85 KB) nutzt dessen Engine und Koop-Modell ohne doppelte Dateien.
+[b]Benötigt[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3858623880]KI-Helfer & Auto-Play (Solo & Koop)[/url] (v0.3.5 oder neuer). Dieses kleine Add-on fügt nur die KI-Mitspieler hinzu und nutzt direkt die Modelle des Hauptmods.
 [b]Erfordert den Branch public-beta (Spielversion v0.115.0 oder neuer)[/b].
 
 [hr][/hr]
-[h2]Hauptfunktionen[/h2]
+[h2]Was der Mod kann[/h2]
 [list]
-[*] [b]KI-Bots per Klick in der Lobby[/b]: Füge 1–3 KI-Mitspieler hinzu, wähle aus allen 6 Charakteren und vergib eigene Namen (automatisch gespeichert).
-[*] [b]Nahtloses Laden & QuickSL[/b]: Gespeicherte KI-Bots treten beim Laden automatisch wieder bei; kompatibel mit [b]QuickSL[/b] und [b]RitsuLib[/b].
-[*] [b]Kompletter Koop-Ablauf[/b]: Kampf, Belohnungen, Schatztruhen (Bots stehlen dein Relikt nicht), Lagerfeuer (Mend-Heilung), Shops, Ereignisse, Karte und Akt-Wechsel nach Bossen.
-[*] [b]Einheitliches HUD & Manuelle Befehle[/b]: Direkt im Haupt-HUD integriert (10 Sprachen). Sieh Karten/Tränke der Bots live ein und gib per Klick Befehle.
+[*] Bots in der Lobby hinzufügen: unter Mehrspieler → Hosten kannst du oben rechts 1–3 KI-Mitspieler hinzufügen, aus allen 6 Charakteren wählen und eigene Namen vergeben (werden gespeichert).
+[*] Beim Laden direkt wieder da: lädst du einen Mehrspieler-Spielstand, kommen deine KI-Mitspieler von selbst zurück und sind bereit. Läuft auch mit QuickSL und RitsuLib.
+[*] Spielt den ganzen Run mit: Karten spielen, Tränke nutzen, Belohnungen abholen, am Lagerfeuer mit Mend heilen, einkaufen, bei Ereignissen und auf der Karte abstimmen sowie nach Akt-Bossen weiterziehen. Bei Truhen warten die Bots auf deine Wahl und nehmen dir dein Relikt nicht weg.
+[*] Jederzeit steuerbar: sitzt direkt im HUD des Hauptmods (10 Sprachen). Du siehst Handkarten und Tränke jedes Bots, kannst per Klick Züge anweisen (mit Zielauswahl und ★-Empfehlungen) und Abstimmungs- sowie Kampfmodus umschalten.
 [/list]
 
-[h2]Über den benötigten Mod: KI-Helfer & Auto-Play[/h2]
+[h2]Zum Hauptmod (KI-Helfer & Auto-Play)[/h2]
 [list]
-[*] [b]Alle 6 Solo-Charaktere[/b]: integrierte SpireNet-v2.2-Modelle (~92 % Siegesrate auf Ascension 10).
-[*] [b]Mehrspieler-Koop (2–4 Spieler)[/b]: wechselt automatisch auf das Koop-Modell, berücksichtigt sichtbare Handkarten/Votes der Mitspieler, steuert nur den eigenen Platz und wartet bei besseren Spielzügen kurz ab.
-[*] [b]Lokales HUD ohne Einrichtung[/b]: läuft ohne Python oder GPU direkt im Spiel. Verschiebbares HUD in 10 Sprachen (Spire- & Classic-Theme), Kompaktmodus, schwebende Badges und Lade-Schutz.
-[*] [b]Faires Spiel & 4 Modi[/b]: nutzt nur sichtbare Bildschirminformationen (kein RNG oder Nachziehstapel). [b]F7[/b] spielt den Top-Zug, [b]F8[/b] wechselt [b]Aus / Berater / Auto-Kampf / Vollautomatik[/b], [b]F9[/b] Tempo ([b]0.10s–2.50s[/b]), [b]F10[/b] Panel ein-/ausklappen.
+[*] Integrierte KI für alle 6 Solo-Charaktere und Koop (2–4 Spieler). Kein Python, keine GPU, keine Extra-Einrichtung.
+[*] Im Koop steuert der Hauptmod nur deinen eigenen Platz, berücksichtigt sichtbare Handkarten und Status der Mitspieler und wartet kurz ab, wenn ein Mitspieler erst vorbereiten sollte.
+[*] Liest nur, was auf dem Bildschirm zu sehen ist — kein RNG, keine Nachziehstapel-Reihenfolge, keine versteckten Ereignisse.
+[*] Verschiebbares HUD in 10 Sprachen (Spire- & Classic-Theme, Kompaktmodus, Empfehlungs-Badges). Tasten: F7 spielt den Top-Zug, F8 wechselt Aus / Berater / Auto-Kampf / Vollautomatik, F9 Tempo (0.10–2.50 s), F10 Panel ein-/ausklappen.
 [/list]
 
-[h2]A10-Blind-Test-Siegesraten[/h2]
+[h2]Test-Siegesraten auf Ascension 10[/h2]
 [list]
-[*] [b]Solo (SpireNet v2.2, Ø 91,8 %)[/b]: Ironclad [b]91,9 %[/b] | Silent [b]94,3 %[/b] | Defect [b]95,6 %[/b] | Regent [b]93,4 %[/b] | Necrobinder [b]92,1 %[/b] | Fool [b]83,7 %[/b]
-[*] [b]Koop (COOP.snm, 400 Spiele, gesamt 85,2 %, Ø Etage 44,73)[/b]: [b]2S[/b] 70,6 % (113/160) | [b]3S[/b] 90,0 % (90/100) | [b]4S[/b] 98,6 % (138/140)
+[*] Solo (Ø 91,8 %): Ironclad 91,9 % | Silent 94,3 % | Defect 95,6 % | Regent 93,4 % | Necrobinder 92,1 % | Fool 83,7 %
+[*] Koop (400 Spiele, gesamt 85,2 %, Ø Etage 44,73): 2S 70,6 % | 3S 90,0 % | 4S 98,6 %
 [/list]
 
 [h2]Hotkey[/h2]
 [list]
-[*] [b]F6[/b]: KI-Mitspieler pausieren / fortsetzen
+[*] [b]F6[/b]: KI-Mitspieler pausieren / fortsetzen (getrennt von F7–F10)
 [/list]
 
-[b]Spielerhandbuch[/b]: [url=https://lithegreat.github.io/sts2-ai-teammate/en/]https://lithegreat.github.io/sts2-ai-teammate/en/[/url]
-Quellcode: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
+Handbuch: [url=https://lithegreat.github.io/sts2-ai-teammate/en/]https://lithegreat.github.io/sts2-ai-teammate/en/[/url]
+Quellcode & Feedback: [url=https://github.com/lithegreat/sts2-ai-teammate]https://github.com/lithegreat/sts2-ai-teammate[/url]
 
 [hr][/hr]
 [h2]Neueste Updates[/h2]
+[b]v0.2.1[/b]
+[list]
+[*] Fehler behoben, bei dem KI-Mitspieler beim Zugende oder Aktualisieren von Empfehlungen eine falsche Zugnummer nutzten und dadurch hängen bleiben konnten.
+[*] Alle 10 Workshop-Beschreibungen natürlicher und spielerfreundlicher neu geschrieben; Koop-Siegesraten aktualisiert (400 Spiele, 85,2 %, Ø Etage 44,73).
+[/list]
 [b]v0.2.0[/b]
 [list]
-[*] Karten-/Relikt-Sperrliste synchronisiert: KI-Mitspieler teilen dieselbe Sperrliste und denselben Bereich (nur dauerhaft / inkl. Kampfauswahl) mit Sts2AiAutoPlay >= 0.4.0; Änderungen wirken ab dem nächsten Frame.
-[*] Nicht-Stehlen-Priorität bei Koop-Truhen: das Vermeiden der Reliktwahl menschlicher Spieler hat Vorrang vor der weichen Sperrliste.
-[*] Alle 10 Workshop-Sprachtags ergänzt.
-[/list]
-[b]v0.1.2[/b]
-[list]
-[*] Großer Fix für Frame-Drops & Ruckler: gesamte KI-Inferenz in Hintergrund-Threads mit Bot-Cache, 150-ms-Drosselung und Kampfzustands-Fingerabdruck verlagert; eingeklappte Panels/Karten überspringen Scans.
-[*] Langsameres KI-Tempo: alle KI-Mitspieler teilen eine gemeinsame Pause (Standard 1,5 s, 0,10–5 s) ab der letzten gespielten Karte (inkl. deiner) und warten ~2 s zu Beginn jedes Zugs.
-[*] Menschen zuerst: in Ereignissen, Lagerfeuern, Läden, Belohnungen und Akt-Abstimmungen warten die Bots auf alle lebenden menschlichen Spieler. Erfordert Sts2AiAutoPlay >= 0.3.6.
+[*] Teilt die Karten- und Relikt-Sperrliste mit dem Hauptmod (v0.4.0 oder neuer). Änderungen in den Einstellungen gelten sofort auch für die KI-Mitspieler, inklusive Bereichswahl (nur dauerhaft / inkl. Kampfauswahl).
+[*] Bei Koop-Truhen hat das Vermeiden von Relikten menschlicher Spieler jetzt Vorrang vor der Sperrliste, damit dir kein Bot dein Relikt wegschnappt.
+[*] Alle 10 Steam-Workshop-Sprachtags ergänzt.
 [/list]
 
 [hr][/hr]

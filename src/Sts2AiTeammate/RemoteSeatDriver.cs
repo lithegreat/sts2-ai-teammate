@@ -515,7 +515,7 @@ public sealed class RemoteSeatDriver
     private static string BuildCombatRecommendKey(CombatManager cm, RunState run, CombatState cs, Player bot, BotStatusSnapshot snap)
     {
         var sb = new System.Text.StringBuilder(256);
-        sb.Append(cs.RoundNumber).Append('|').Append(bot.NetId).Append('|')
+        sb.Append(bot.PlayerCombatState?.TurnNumber ?? cs.RoundNumber).Append('|').Append(bot.NetId).Append('|')
           .Append(snap.Hp).Append('/').Append(snap.Block).Append('|')
           .Append(snap.Energy).Append('|');
         AppendCreaturePowers(sb, bot.Creature);
@@ -876,8 +876,8 @@ public sealed class RemoteSeatDriver
                     {
                         return false;
                     }
-                    int round = cm.DebugOnlyGetState()?.RoundNumber ?? 1;
-                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, round));
+                    int turn = bot.PlayerCombatState?.TurnNumber ?? cm.DebugOnlyGetState()?.RoundNumber ?? 1;
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, turn));
                     _lastActivityMs = nowMs;
                     _botStatus[bot.NetId] = loc.StatusCmdEndTurn;
                     return true;
@@ -1257,8 +1257,8 @@ public sealed class RemoteSeatDriver
                 case Verb.EndTurn:
                 {
                     CombatState? cs = CombatManager.Instance.DebugOnlyGetState();
-                    int round = cs?.RoundNumber ?? 1;
-                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, round));
+                    int turn = bot.PlayerCombatState?.TurnNumber ?? cs?.RoundNumber ?? 1;
+                    VirtualNetBridge.SendActionFromBot(host, rm, bot.NetId, new EndPlayerTurnAction(bot, turn));
                     return true;
                 }
                 default:

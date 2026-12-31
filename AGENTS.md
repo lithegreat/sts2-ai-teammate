@@ -27,6 +27,7 @@
 5. **10 国语言、创意工坊与文档同步**
    - 局内 UI 文案（`src/Sts2AiTeammate/i18n/{deu,eng,esp,fra,jpn,kor,ptb,rus,zhs,zht}.json`）与创意工坊文案（`src/Sts2AiTeammate/workshop/description.txt` + `workshop/i18n/` 全部 10 国语言）须同步维护（默认 `description.txt` 仅用英文且与 `description.english.txt` 一致）；`workshop/mod_id.txt`（`3865124550`）严禁删除或清空，以免误建重复工坊条目。
    - 创意工坊描述的「最近更新 / Recent Updates」小节（开源致谢之前，前后用 `[hr][/hr]` 分隔）：**每次更新/发版时须同步更新全部 10 国语言，保留最近两次精简的面向玩家的更新说明**（含重要修复，取自 `CHANGELOG.md` 面向玩家部分），同时更新 `workshop/i18n/metadata.json` 中各语言的 `changeNote`（不要手写 `v版本号` 前缀，由 `upload_workshop.py` 自动校验并拼接）。
+   - 创意工坊文案须**面向玩家、减少 AI 味**：用自然直白的口吻写清楚功能与用法，少用营销修饰词（如“无缝”“超轻量”“零配置”“全流程”“大幅修复”）、少堆砌 `[b]` 加粗，避免暴露开发者内部实现术语（如线程/缓存/节流/指纹快路径/软黑名单/盲测/模型文件名等）；角色名使用游戏官方译名（如简体/繁体中文用「储君 / 儲君」「亡灵契约师 / 亡靈契約師」）。
    - 玩家说明书站（`site/docs/` + `mkdocs.yml`，经 `third_party/sts2-ai-core/scripts/mkdocs_shared_docs.py` 复用通用章节）仅存放本插件专属页面（`index*.md`、`ai-teammate*.md`、`changelog*.md`、`assets/cover.png`），变更玩家可见功能时须同步更新中英文页面、`README*.md`、`CHANGELOG.md` 与 `AGENTS.md`。
 6. **原子化 Git 提交**
    - 每次提交只包含一个逻辑完整、可独立回滚的变更；提交前确认 `git status` 与 `git diff` 干净准确。
