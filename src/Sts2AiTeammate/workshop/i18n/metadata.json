@@ -2,51 +2,51 @@
   "english": {
     "title": "AI Teammate (1-3 Co-op Bots)",
     "descriptionFile": "description.english.txt",
-    "changeNote": "- Fixed AI teammates using the wrong turn number when ending turns or refreshing recommendations\n- Rewrote all 10 Workshop descriptions in a more natural, player-friendly tone\n- Updated co-op win rates (400 runs, 85.2% overall, avg floor 44.73) and fixed Chinese character names"
+    "changeNote": "- Updated co-op win-rate reference (400 runs, 88.8% overall, avg floor 45.34)."
   },
   "schinese": {
     "title": "AI 魔王护（1-3名联机AI队友）",
     "descriptionFile": "description.schinese.txt",
-    "changeNote": "- 修复 AI 队友结束回合或刷新推荐时可能用错回合号的问题\n- 重写全部 10 国语言的创意工坊介绍，读起来更自然、更面向玩家\n- 修正角色译名（储君 / 亡灵契约师），并更新多人胜率参考（400 局 85.2%，均层 44.73）"
+    "changeNote": "- 更新多人联机胜率参考（400 局总胜率 88.8%，均层 45.34）。"
   },
   "tchinese": {
     "title": "AI 魔王護（1-3名連線AI隊友）",
     "descriptionFile": "description.tchinese.txt",
-    "changeNote": "- 修復 AI 隊友結束回合或重新整理推薦時可能用錯回合數的問題\n- 重寫全部 10 國語言的創意工坊介紹，讀起來更自然、更面向玩家\n- 修正角色譯名（儲君 / 亡靈契約師），並更新多人勝率參考（400 局 85.2%，均層 44.73）"
+    "changeNote": "- 更新多人連線勝率參考（400 局總勝率 88.8%，均層 45.34）。"
   },
   "japanese": {
     "title": "AI 味方（1-3人の協力AIボット）",
     "descriptionFile": "description.japanese.txt",
-    "changeNote": "- ターン終了やおすすめ更新時に AI 味方が誤ったターン番号を使う問題を修正\n- ワークショップの 10 言語の説明をより自然で読みやすく書き直し\n- マルチ勝率データを更新（400戦 総合 85.2%、平均階層 44.73）"
+    "changeNote": "- マルチ勝率参考を更新（400戦 総合 88.8%、平均階層 45.34）。"
   },
   "koreana": {
     "title": "AI 동료 (1-3명 협동 AI 봇)",
     "descriptionFile": "description.koreana.txt",
-    "changeNote": "- 턴 종료 및 추천 갱신 시 AI 동료가 잘못된 턴 번호를 쓰던 문제 수정\n- 창작마당 10개 언어 소개문을 더 자연스럽고 읽기 쉽게 다듬음\n- 협동 승률 참고 수치 업데이트 (400판 85.2%, 평균 층 44.73)"
+    "changeNote": "- 협동 승률 참고 수치 업데이트(400판 종합 88.8%, 평균 층 45.34)."
   },
   "russian": {
     "title": "ИИ-союзники (1-3 бота для кооператива)",
     "descriptionFile": "description.russian.txt",
-    "changeNote": "- Исправлен выбор номера хода у ИИ-союзников при завершении хода и обновлении рекомендаций\n- Переписаны описания на всех 10 языках — проще и ближе к игрокам\n- Обновлена статистика побед в кооперативе (400 игр, 85,2%, ср. этаж 44,73)"
+    "changeNote": "- Обновлена статистика побед в кооперативе (400 игр, 88,8%, ср. этаж 45,34)."
   },
   "german": {
     "title": "KI-Mitspieler (1-3 Koop-Bots)",
     "descriptionFile": "description.german.txt",
-    "changeNote": "- Fehler behoben, bei dem KI-Mitspieler beim Zugende oder Aktualisieren von Empfehlungen eine falsche Zugnummer nutzten\n- Alle 10 Workshop-Beschreibungen natürlicher und spielerfreundlicher neu geschrieben\n- Koop-Siegesraten aktualisiert (400 Spiele, 85,2 %, Ø Etage 44,73)"
+    "changeNote": "- Koop-Siegesraten aktualisiert (400 Spiele, 88,8 %, Ø Etage 45,34)."
   },
   "french": {
     "title": "Alliés IA (1-3 bots coop)",
     "descriptionFile": "description.french.txt",
-    "changeNote": "- Correction du numéro de tour utilisé par les alliés IA pour finir leur tour ou actualiser les recommandations\n- Réécriture des descriptions dans les 10 langues pour un ton plus naturel\n- Mise à jour des taux de victoire coop (400 parties, 85,2 %, étage moy. 44,73)"
+    "changeNote": "- Taux de victoire coop mis à jour (400 parties, 88,8 %, étage moy. 45,34)."
   },
   "spanish": {
     "title": "Compañeros IA (1-3 bots cooperativos)",
     "descriptionFile": "description.spanish.txt",
-    "changeNote": "- Corregido el número de turno que usaban los compañeros IA al terminar el turno o actualizar recomendaciones\n- Reescritas las 10 descripciones del Workshop con un tono más natural para jugadores\n- Actualizadas las tasas de victoria cooperativas (400 partidas, 85,2 %, piso medio 44,73)"
+    "changeNote": "- Tasas de victoria cooperativas actualizadas (400 partidas, 88,8 %, piso medio 45,34)."
   },
   "brazilian": {
     "title": "Aliados IA (1-3 bots cooperativos)",
     "descriptionFile": "description.brazilian.txt",
-    "changeNote": "- Corrigido o número de turno usado pelos aliados IA ao encerrar o turno ou atualizar recomendações\n- Reescritas as 10 descrições da Oficina com um tom mais natural para jogadores\n- Atualizadas as taxas de vitória cooperativas (400 partidas, 85,2%, andar médio 44,73)"
+    "changeNote": "- Taxas de vitória cooperativas atualizadas (400 partidas, 88,8%, andar médio 45,34)."
   }
 }
