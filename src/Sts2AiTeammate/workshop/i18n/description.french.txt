@@ -25,7 +25,7 @@ Jouez au mode coop de Slay the Spire 2 même en solo : ajoutez 1 à 3 alliés IA
 [h2]Taux de victoire en Ascension 10 (tests)[/h2]
 [list]
 [*] Solo (moy. 91,8 %) : Ironclad 91,9 % | Silent 94,3 % | Defect 95,6 % | Regent 93,4 % | Necrobinder 92,1 % | Fool 83,7 %
-[*] Coop (400 parties, global 85,2 %, étage moy. 44,73) : 2J 70,6 % | 3J 90,0 % | 4J 98,6 %
+[*] Coop (400 parties, global 88,8 %, étage moy. 45,34) : 2J 77,5 % | 3J 92,0 % | 4J 99,3 %
 [/list]
 
 [h2]Raccourci[/h2]

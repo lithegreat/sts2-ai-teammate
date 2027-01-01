@@ -25,7 +25,7 @@ Spiele den Koop-Modus von Slay the Spire 2 auch allein — pack dir in der Lobby
 [h2]Test-Siegesraten auf Ascension 10[/h2]
 [list]
 [*] Solo (Ø 91,8 %): Ironclad 91,9 % | Silent 94,3 % | Defect 95,6 % | Regent 93,4 % | Necrobinder 92,1 % | Fool 83,7 %
-[*] Koop (400 Spiele, gesamt 85,2 %, Ø Etage 44,73): 2S 70,6 % | 3S 90,0 % | 4S 98,6 %
+[*] Koop (400 Spiele, gesamt 88,8 %, Ø Etage 45,34): 2S 77,5 % | 3S 92,0 % | 4S 99,3 %
 [/list]
 
 [h2]Hotkey[/h2]

@@ -25,7 +25,7 @@ Jogue o cooperativo de Slay the Spire 2 mesmo sozinho: adicione de 1 a 3 aliados
 [h2]Taxas de vitória em Ascensão 10 (testes)[/h2]
 [list]
 [*] Solo (média 91,8%): Ironclad 91,9% | Silent 94,3% | Defect 95,6% | Regent 93,4% | Necrobinder 92,1% | Fool 83,7%
-[*] Cooperativo (400 partidas, geral 85,2%, andar médio 44,73): 2J 70,6% | 3J 90,0% | 4J 98,6%
+[*] Cooperativo (400 partidas, geral 88,8%, andar médio 45,34): 2J 77,5% | 3J 92,0% | 4J 99,3%
 [/list]
 
 [h2]Atalho[/h2]
